@@ -1,1 +1,3 @@
 *.syso
+cmd/nitro-app/build/bin/
+cmd/nitro-app/build/windows/

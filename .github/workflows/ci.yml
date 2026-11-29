@@ -16,6 +16,17 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      # Wails is a new dependency: resolve it (go.sum comes from here until it is committed).
+      - run: |
+          go get github.com/wailsapp/wails/v2@latest
+          go mod tidy
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gomod
+          path: |
+            go.mod
+            go.sum
       - run: go vet ./...
       - run: go test ./...
       # Explorer/taskbar icon for both exes (writes rsrc_windows_*.syso next to main.go)
@@ -29,6 +40,12 @@ jobs:
       - run: go build -trimpath -ldflags "-s -w -H windowsgui" -o dist/nitro-tray.exe ./cmd/nitro-tray
       - run: go build -trimpath -ldflags "-s -w -H windowsgui" -o dist/nitro-launch.exe ./cmd/nitro-launch
       - run: cp scripts/*.ps1 dist/
+        shell: bash
+      # Wails GUI. It makes build/windows/icon.ico from build/appicon.png and embeds it with the manifest.
+      - run: go install github.com/wailsapp/wails/v2/cmd/wails@latest
+      - run: wails build -platform windows/amd64 -clean -s -skipbindings -trimpath -ldflags "-s -w"
+        working-directory: cmd/nitro-app
+      - run: cp cmd/nitro-app/build/bin/nitro-app.exe dist/nitro-app.exe
         shell: bash
       - run: ls -l dist
         shell: bash

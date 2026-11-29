@@ -1,0 +1,6 @@
+{
+  "$schema": "https://wails.io/schemas/config.v2.json",
+  "name": "nitro-app",
+  "outputfilename": "nitro-app",
+  "info": { "productName": "Nitro", "companyName": "a3ro-dev", "comments": "Fan control, temperatures and dGPU for Acer Nitro" }
+}
