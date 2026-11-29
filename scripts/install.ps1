@@ -28,9 +28,11 @@ if (($userPath -split ';') -notcontains $dest) {
 # Only one process may drive the fans: the app if it shipped (starts hidden; the key shows it), else the tray.
 if (Test-Path "$dest\nitro-app.exe") {
     Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'new-nitrosense' -Value "`"$dest\nitro-app.exe`" --background"
-    Start-Process "$dest\nitro-app.exe" -WorkingDirectory $dest
 } else {
     Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'new-nitrosense' -Value "`"$dest\nitro-tray.exe`""
-    Start-Process "$dest\nitro-tray.exe" -WorkingDirectory $dest
 }
+# Start it through explorer so it runs as the normal user, not elevated like this script: the NitroSense
+# key launcher runs un-elevated and Windows blocks it from reaching an elevated window.
+$exe = if (Test-Path "$dest\nitro-app.exe") { 'nitro-app.exe' } else { 'nitro-tray.exe' }
+Start-Process explorer.exe "`"$dest\$exe`""
 Write-Host "Installed to $dest"
