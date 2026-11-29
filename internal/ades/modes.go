@@ -54,3 +54,28 @@ func (c *Client) GPUMode() (int, error) {
 func (c *Client) SetGPUMode(mode int) error {
 	return c.Call(PacketSetDeviceData, map[string]any{"Function": "GPU_MODE", "Parameter": map[string]int{"mode": mode}}, nil)
 }
+
+// Toggle reads one of the on/off settings (BACKLIGHT_30S, WIN_KEY, STICKY_KEY, LCD_OVERDRIVE, BOOT_SOUND,
+// BATTERY_BOOST, ADAPTOR_STATUS). The reply is {"status":0|1}; a model that lacks the setting answers result != 0.
+func (c *Client) Toggle(fn string) (on bool, err error) {
+	var r struct {
+		Status int `json:"status"`
+	}
+	err = c.Call(PacketUpdatedData, map[string]string{"Function": fn}, &r)
+	return r.Status != 0, err
+}
+
+// SetToggle writes one of the settings Toggle reads. Request shape from NitroSense's __packReq: {"status":n}.
+func (c *Client) SetToggle(fn string, on bool) error {
+	n := 0
+	if on {
+		n = 1
+	}
+	return c.Call(PacketSetDeviceData, map[string]any{"Function": fn, "Parameter": map[string]int{"status": n}}, nil)
+}
+
+// SupportsLCDOverdrive: the ANV15-51 answers [0], and NitroSense hides the switch.
+func (c *Client) SupportsLCDOverdrive() (bool, error) {
+	v, err := c.list("SUPPORT_LCD_OVERDRIVE")
+	return len(v) > 0 && v[0] == 1, err
+}

@@ -1,6 +1,9 @@
 package curve
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
 
 func TestPct(t *testing.T) {
 	for _, c := range []struct {
@@ -48,5 +51,38 @@ func TestSmooth(t *testing.T) {
 	}
 	if got := Smooth(80, 60, 0.3, 0.05); got != 79 {
 		t.Errorf("fall: got %v want 79", got)
+	}
+}
+
+func TestValidate(t *testing.T) {
+	if err := Validate(Default); err != nil {
+		t.Fatalf("default curve rejected: %v", err)
+	}
+	bad := map[string][]Point{
+		"one point":       {{50, 100}},
+		"too many":        {{20, 0}, {30, 5}, {40, 10}, {50, 20}, {60, 30}, {70, 40}, {80, 50}, {85, 60}, {88, 70}, {89, 80}, {90, 90}},
+		"fan slows":       {{40, 30}, {60, 60}, {80, 50}, {85, 100}},
+		"same temp":       {{40, 30}, {40, 40}, {85, 100}},
+		"cool top":        {{40, 30}, {60, 50}},
+		"top too hot":     {{40, 30}, {95, 100}},
+		"out of range":    {{10, 30}, {85, 100}},
+		"over 100":        {{40, 30}, {85, 120}},
+		"NaN":             {{40, 30}, {85, math.NaN()}},
+		"duplicate round": {{40.2, 30}, {40.4, 31}, {85, 100}},
+	}
+	for name, pts := range bad {
+		if Validate(pts) == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	if err := Validate([]Point{{85, 100}, {40, 25}}); err != nil { // order does not matter
+		t.Errorf("unsorted valid curve rejected: %v", err)
+	}
+}
+
+func TestSorted(t *testing.T) {
+	got := Sorted([]Point{{85.4, 99.6}, {40.2, 25}})
+	if got[0] != (Point{40, 25}) || got[1] != (Point{85, 100}) {
+		t.Fatalf("got %v", got)
 	}
 }
