@@ -5,6 +5,8 @@ package core
 import (
 	"errors"
 	"time"
+
+	"github.com/a3ro-dev/new-nitrosense/internal/curve"
 )
 
 var ErrNotImplemented = errors.New("not implemented yet")
@@ -76,6 +78,30 @@ type DeviceInfo struct {
 	OS     string `json:"os"`
 }
 
+// Toggle is one on/off setting NitroSense's service exposes. Only toggles this model answers are listed.
+type Toggle struct {
+	ID     string `json:"id"`
+	Label  string `json:"label"`
+	Detail string `json:"detail"`
+	On     bool   `json:"on"`
+}
+
+// Battery is the live state of the first battery. Rates are watts: positive charging, negative discharging.
+type Battery struct {
+	Present     bool    `json:"present"`
+	Percent     float64 `json:"percent"`
+	ACOnline    bool    `json:"ac_online"`
+	Charging    bool    `json:"charging"`
+	RateW       float64 `json:"rate_w"`
+	VoltageV    float64 `json:"voltage_v"`
+	RemainingWh float64 `json:"remaining_wh"`
+	FullWh      float64 `json:"full_wh"`   // capacity when full, today
+	DesignWh    float64 `json:"design_wh"` // capacity when new, 0 when unknown
+	HealthPct   float64 `json:"health_pct"`
+	Cycles      int     `json:"cycles"`
+	MinutesLeft int     `json:"minutes_left"` // until empty on battery, until full on AC while charging; -1 unknown
+}
+
 type Check struct {
 	Area   string `json:"area"`   // fans, thermals, battery, storage, gpu, memory, drivers, acer-services
 	Name   string `json:"name"`
@@ -91,7 +117,19 @@ type Service interface {
 	OperatingModes() ([]string, error) // e.g. quiet, balanced, performance, turbo
 	SetOperatingMode(mode string) error
 
+	// FanCurve is the temperature to fan percent curve the curve and smart modes follow.
+	FanCurve() ([]curve.Point, error)
+	// SetFanCurve replaces it (see curve.Validate for the rules). A running controller applies it on its next tick.
+	SetFanCurve(pts []curve.Point) error
+
+	Toggles() ([]Toggle, error)
+	SetToggle(id string, on bool) error
+
+	Battery() (Battery, error)
+
 	GPU() (GPUStatus, error)
+	// GPUAwake reports whether the dGPU is powered up, without waking it.
+	GPUAwake() (bool, error)
 	SetGPUPowerLimit(watts float64) error
 	LockGPUClocks(minMHz, maxMHz int) error
 	ResetGPUClocks() error

@@ -32,6 +32,9 @@ type service struct {
 	opMu    sync.Mutex
 	opModes []int // supported operating modes, cached
 
+	curveMu sync.RWMutex
+	pts     []curve.Point // the editable fan curve; curve and smart modes both read it every tick
+
 	gpuMu     sync.Mutex
 	gpuMux    int // 0 unknown, 1 supported, -1 not supported
 	gpuDriver string
@@ -45,6 +48,7 @@ type service struct {
 	cpuTried time.Time
 	openCPU  func() (cpuSource, error) // nil in tests: never touch the driver
 	frozen   frozenTracker             // judges the EC's CPU temperature when there is no MSR sensor
+	bat      batteryCache
 }
 
 // New connects a Service to the hardware. backend is "ades" (default) or "wmi" (needs admin).
@@ -65,7 +69,7 @@ func New(backend string) (Service, error) {
 }
 
 func newService(be backend, a *ades.Client) *service {
-	s := &service{be: be, ades: a, interval: 2 * time.Second}
+	s := &service{be: be, ades: a, interval: 2 * time.Second, pts: slices.Clone(curve.Default)}
 	s.modeLabel.Store("")
 	s.ctlErr.Store("")
 	return s
@@ -212,12 +216,33 @@ func (s *service) Close() error {
 	return err
 }
 
+// ---- editable fan curve ----
+
+func (s *service) curvePoints() []curve.Point {
+	s.curveMu.RLock()
+	defer s.curveMu.RUnlock()
+	return slices.Clone(s.pts)
+}
+
+func (s *service) FanCurve() ([]curve.Point, error) { return s.curvePoints(), nil }
+
+// SetFanCurve replaces the curve used by the curve and smart modes. A running controller picks it up on its next tick.
+func (s *service) SetFanCurve(pts []curve.Point) error {
+	if err := curve.Validate(pts); err != nil {
+		return err
+	}
+	s.curveMu.Lock()
+	s.pts = curve.Sorted(pts)
+	s.curveMu.Unlock()
+	return nil
+}
+
 // ---- software fan controller (curve / smart) ----
 
 type controller struct{ stop, done chan struct{} }
 
 type ctlState struct {
-	pts   []curve.Point // own copy: curve.Pct sorts in place
+	pts   []curve.Point // refreshed from the service every tick, so edits apply live
 	smart *curve.Smart  // nil for plain curve
 	cur   int
 	cpu   float64 // smoothed CPU package temperature, 0 until the first real reading
@@ -245,8 +270,10 @@ func (s *service) tick(c *ctlState) error {
 		c.cpu = curve.Smooth(c.cpu, cpu.temp, cpuRise, cpuFall)
 		hot = max(hot, c.cpu-cpuOffset)
 	}
+	c.pts = s.curvePoints()
 	var target int
 	if c.smart != nil {
+		c.smart.Points = c.pts
 		target = c.smart.Step(time.Now(), hot, r.CPUUsage, r.GPUUsage)
 	} else {
 		target = curve.Hysteresis(c.cur, curve.Pct(c.pts, hot), 5)
@@ -265,7 +292,7 @@ func (s *service) tick(c *ctlState) error {
 
 // startController runs the first tick synchronously so a dead backend is an error, not a silent no-op.
 func (s *service) startController(mode string) error {
-	c := &ctlState{pts: slices.Clone(curve.Default), cur: -1}
+	c := &ctlState{pts: s.curvePoints(), cur: -1}
 	if mode == FanSmart {
 		c.smart = curve.NewSmart()
 	}

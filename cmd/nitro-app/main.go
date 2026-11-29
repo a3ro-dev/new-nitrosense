@@ -17,16 +17,16 @@ import (
 var assets embed.FS
 
 func main() {
-	fake := flag.Bool("fake", false, "use demo data instead of the hardware")
+	devFake := flag.Bool("dev-fake", false, "development only: run on the demo service instead of the hardware")
 	backend := flag.String("backend", "ades", "hardware backend: ades, or wmi (needs admin)")
 	background := flag.Bool("background", false, "start hidden; used at login so the fan mode runs without a window")
 	flag.Parse()
 
-	svc, err := newService(*fake, *backend)
+	svc, err := newService(*devFake, *backend)
 	if err != nil {
 		fail(err) // windowed build: stderr goes nowhere, so show a dialog
 	}
-	app := NewApp(svc, *fake, settingsPath())
+	app := NewApp(svc, *devFake, settingsPath())
 
 	state := options.Normal
 	if app.cfg.StartMinimized {
@@ -34,10 +34,11 @@ func main() {
 	}
 	err = wails.Run(&options.App{
 		Title:            "Nitro",
-		Width:            1180,
-		Height:           760,
-		MinWidth:         880,
-		MinHeight:        580,
+		Width:            1280,
+		Height:           800,
+		MinWidth:         900,
+		MinHeight:        600,
+		Frameless:        true, // the page draws its own title bar; resizing still works from the edges
 		WindowStartState: state,
 		StartHidden:      *background,
 		// Closing hides the window; the fan controller keeps running. Quit lives in Settings.

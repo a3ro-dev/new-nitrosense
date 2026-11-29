@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 
 	"github.com/a3ro-dev/new-nitrosense/internal/core"
+	"github.com/a3ro-dev/new-nitrosense/internal/curve"
 )
 
 // Settings is what the Settings screen edits. Stored next to the other Nitro config.
@@ -19,6 +20,9 @@ type Settings struct {
 	FanMode string `json:"fan_mode"`
 	FanCPU  int    `json:"fan_cpu"`
 	FanGPU  int    `json:"fan_gpu"`
+
+	// The curve the curve and smart modes follow. Empty means the default. Owned by SetFanCurve, not the Settings screen.
+	Curve []curve.Point `json:"curve,omitempty"`
 }
 
 // Curve by default: the EC's own auto mode stops the fans at idle.
@@ -52,6 +56,9 @@ func (s Settings) validate() error {
 	}
 	if s.FanCPU < 0 || s.FanCPU > 100 || s.FanGPU < 0 || s.FanGPU > 100 {
 		return errors.New("fan percent out of range")
+	}
+	if len(s.Curve) > 0 {
+		return curve.Validate(s.Curve)
 	}
 	return nil
 }

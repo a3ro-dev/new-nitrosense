@@ -192,6 +192,15 @@ func (s *service) GPU() (GPUStatus, error) {
 	return g, nil
 }
 
+// GPUAwake reads the PnP power state only, so it never wakes a sleeping dGPU.
+func (s *service) GPUAwake() (bool, error) {
+	d, _, _, err := gpuPnP()
+	if err != nil {
+		return false, err
+	}
+	return d != dstateD3, nil
+}
+
 func needAdmin(what string) error {
 	if !isAdmin() {
 		return fmt.Errorf("%s needs an elevated process: restart this program as Administrator", what)
