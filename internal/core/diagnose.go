@@ -92,7 +92,8 @@ func (s *service) fanAndThermalChecks() []Check {
 	if e, _ := s.ctlErr.Load().(string); e != "" {
 		cs = append(cs, chk("fans", "Software controller", warn, "%s", e))
 	}
-	return append(cs, thermalChecks(rs)...)
+	cs = append(cs, thermalChecks(rs)...)
+	return append(cs, s.cpuSourceCheck(rs[len(rs)-1]))
 }
 
 func (s *service) fanLabel() string {
@@ -166,7 +167,7 @@ func cpuSensorSanity(rs []reading) Check {
 	case first == 0:
 		return chk("thermals", "CPU temp sensor", warn, "reads 0°C: sensor missing; fan control uses the hottest other sensor")
 	case same && first == 25 && (last.GPUTemp > 30 || last.SysTemp > 30):
-		return chk("thermals", "CPU temp sensor", warn, "stuck at 25°C while other sensors read %.0f/%.0f°C (known on the ANV15-51 service backend); fan control uses the hottest sensor, try --backend wmi for the real CPU temp", last.GPUTemp, last.SysTemp)
+		return chk("thermals", "CPU temp sensor", warn, "stuck at 25°C while other sensors read %.0f/%.0f°C (known on the ANV15-51 service backend); see the CPU temp source check below for the real CPU temperature", last.GPUTemp, last.SysTemp)
 	}
 	return chk("thermals", "CPU temp sensor", ok, "reads %.0f°C and is not obviously stuck", last.CPUTemp)
 }

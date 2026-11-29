@@ -37,6 +37,13 @@ type service struct {
 
 	infoMu sync.Mutex
 	info   *DeviceInfo
+
+	cpuMu    sync.Mutex // guards the CPU sensor state below (see cpu.go)
+	cpu      cpuSource  // MSR sensor via PawnIO, nil until it opens
+	cpuErr   error      // why it is not open or last failed
+	cpuTried time.Time
+	openCPU  func() (cpuSource, error) // nil in tests: never touch the driver
+	frozen   frozenTracker             // judges the EC's CPU temperature when there is no MSR sensor
 }
 
 // New connects a Service to the hardware. backend is "ades" (default) or "wmi" (needs admin).
@@ -45,7 +52,15 @@ func New(backend string) (Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	return newService(be, ades.New()), nil
+	s := newService(be, ades.New())
+	s.openCPU = func() (cpuSource, error) {
+		c, err := cpusensor.Open()
+		if err != nil {
+			return nil, err // not a typed-nil *Sensor in the interface
+		}
+		return c, nil
+	}
+	return s, nil
 }
 
 func newService(be backend, a *ades.Client) *service {
@@ -72,10 +87,12 @@ func (s *service) Snapshot() (Snapshot, error) {
 	}
 	if !r.HaveUsage { // the wmi backend has no load numbers; borrow them from the service if it is up
 		if m, err := s.ades.Monitor(); err == nil {
-			r.CPUUsage, r.GPUUsage, r.RAMUsage = m.CPUUsage, m.GPUUsage, m.RAMUsage
+			r.CPUUsage, r.GPUUsage, r.RAMUsage, r.HaveUsage = m.CPUUsage, m.GPUUsage, m.RAMUsage, true
 		}
 	}
-	snap := Snapshot{Time: time.Now(), CPUTemp: r.CPUTemp, GPUTemp: r.GPUTemp, SysTemp: r.SysTemp,
+	cpu := s.cpuNow(r)
+	snap := Snapshot{Time: time.Now(), CPUTemp: cpu.temp, CPUTempValid: cpu.valid, CPUCoreTemps: cpu.cores, CPUPowerW: cpu.powerW,
+		GPUTemp: r.GPUTemp, SysTemp: r.SysTemp,
 		CPUFanRPM: r.CPUFanRPM, GPUFanRPM: r.GPUFanRPM, CPUUsage: r.CPUUsage, GPUUsage: r.GPUUsage, RAMUsage: r.RAMUsage,
 		FanMode: fanModeName(r.Mode)}
 	if l := s.fanLabel(); l != "" {
@@ -184,6 +201,13 @@ func (s *service) Close() error {
 		err = s.be.setFans(ades.FanAuto, 50, 50)
 	}
 	s.be.close()
+	s.cpuMu.Lock()
+	if s.cpu != nil {
+		s.cpu.Close()
+		s.cpu = nil
+	}
+	s.openCPU = nil
+	s.cpuMu.Unlock()
 	return err
 }
 
@@ -203,8 +227,11 @@ func (s *service) tick(c *ctlState) error {
 	if err != nil {
 		return err
 	}
-	// the service's CPU_TEMPERATURE is stuck at 25°C on the ANV15-51, so take the hottest sensor
-	hot := max(r.CPUTemp, r.GPUTemp, r.SysTemp)
+	// the EC's CPU temperature is stuck at 25°C on the ANV15-51: use it only if it is real (MSR sensor)
+	hot := max(r.GPUTemp, r.SysTemp)
+	if c := s.cpuNow(r); c.valid {
+		hot = max(hot, c.temp)
+	}
 	var target int
 	if c.smart != nil {
 		target = c.smart.Step(time.Now(), hot, r.CPUUsage, r.GPUUsage)
