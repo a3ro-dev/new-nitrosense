@@ -84,7 +84,7 @@
         evBox);
 
       root.classList.add("fixed"); // rows share the window height instead of growing with their content
-      root.append(N.page("Overview", N.rangeSeg()), h("div.grid.fill", answers, temps, vitals, fanP, loadP, modes));
+      root.append(N.page("Overview", N.rangeSeg()), h("div.grid.fill.r-ov", answers, temps, vitals, fanP, loadP, modes));
 
       function paint(what) {
         const s = S.snap;

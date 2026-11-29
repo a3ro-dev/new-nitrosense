@@ -24,7 +24,8 @@
       const statBody = h("div");
       const stats = h("section.panel.c4", h("div.hd", h("h2", "Range"), h("div.grow"), h("span.sub", "")), statBody);
 
-      root.append(N.page("Thermals", N.rangeSeg()), h("div.grid", temps, cpu, load, stats));
+      root.classList.add("fixed");
+      root.append(N.page("Thermals", N.rangeSeg()), h("div.grid.fill.r-th", temps, cpu, load, stats));
 
       function paintCPU(s) {
         if (!s) return;
