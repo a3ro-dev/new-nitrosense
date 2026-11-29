@@ -1,235 +1,320 @@
-/* Canvas line chart: thin line, soft area, no gridlines, crosshair tooltip.
-   Points are drawn at their real timestamps and the right edge trails "now" by one
-   sample interval, so the line scrolls and eases between samples instead of jumping. */
+/* Time-series charts on canvas. Fixed domains, labelled axes, straight segments (no smoothing, so no
+   overshoot), a break wherever data is missing, and a hover crosshair with the value and the time. */
 (function () {
-  const N = window.N;
-  const LAG = 1600;
+  const N = window.N, h = N.h;
+  const live = new Set();
+  let timer = 0;
+  function tick() {
+    live.forEach((c) => (c.el.isConnected ? c.draw() : c.destroy()));
+    if (!live.size) timer = clearInterval(timer);
+  }
+  const register = (c) => {
+    live.add(c);
+    if (!timer) timer = setInterval(tick, 250);
+  };
 
-  /* opts: series [{get(), tone:'a'|'b', label}], span (ms), fixed [lo,hi], minSpan, fmt(v), head (bool), area (bool) */
+  /* "Nice" tick values inside [lo, hi]. */
+  function niceTicks(lo, hi, max) {
+    const span = hi - lo, raw = span / Math.max(1, max - 1);
+    const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+    const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw) || raw;
+    const out = [];
+    for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(+v.toFixed(6));
+    return out;
+  }
+  const X_TICKS = [
+    [90e3, 15e3],
+    [7 * 60e3, 60e3],
+    [Infinity, 5 * 60e3],
+  ];
+  const xLabel = (ago) => (ago === 0 ? "now" : ago < 60e3 ? "−" + ago / 1e3 + "s" : "−" + ago / 60e3 + "m");
+  const PAD = { l: 38, r: 12, t: 8, b: 22 };
+
+  /* opts: data() -> samples, series [{key,label,get,fmt,tone}], domain [lo,hi] | () => [lo,hi], unit, fmt,
+     refs [{v,label}], bands(samples) -> [{t0,t1,label}], height, fill */
   N.Chart = function (host, opts) {
-    const span = opts.span || N.store.WINDOW_MS;
-    const canvas = N.h("canvas");
-    const tip = N.h("div.tip");
-    host.classList.add("chart");
-    host.append(canvas, tip);
+    const canvas = h("canvas", { "aria-hidden": "true" });
+    const tip = h("div.tip", { hidden: true });
+    const plot = h("div.plot", { style: `min-height:${opts.height || 200}px` }, canvas, tip);
+    const legend = h("div.legend");
+    const el = h("div.chart", opts.legend === false ? null : legend, plot);
+    host.append(el);
     const ctx = canvas.getContext("2d");
-    let W = 0, H = 0, dpr = 1;
-    let lo = null, hi = null;
-    let hover = null;
-    let alive = true;
-    let dirty = true;
+    let W = 0, H = 0, hover = null;
+    const tones = ["fg", "fg2", "fg3"];
+    const series = opts.series.map((s, i) => ({ ...s, tone: s.tone || tones[i] || "fg3", dash: s.dash != null ? s.dash : i >= 2 }));
+    const fmt = opts.fmt || ((v) => N.int(v));
+
+    const legItems = series.map((s) => {
+      const val = h("span.v", "—");
+      const sw = h("i.sw" + (s.dash ? ".dash" : ""), { style: `--c:var(--c-${s.tone})` });
+      legend.append(h("span.li", sw, h("span.n", s.label), val));
+      return val;
+    });
 
     const fit = () => {
-      const r = host.getBoundingClientRect();
-      W = Math.max(10, r.width);
-      H = Math.max(10, r.height);
-      dpr = window.devicePixelRatio || 1;
+      const r = plot.getBoundingClientRect();
+      if (!r.width) return;
+      const dpr = window.devicePixelRatio || 1;
+      W = r.width;
+      H = r.height;
       canvas.width = Math.round(W * dpr);
       canvas.height = Math.round(H * dpr);
-      dirty = true;
+      canvas.style.width = W + "px";
+      canvas.style.height = H + "px";
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      draw();
     };
     const ro = new ResizeObserver(fit);
-    ro.observe(host);
-    fit();
+    ro.observe(plot);
 
-    host.addEventListener("pointermove", (e) => {
-      const r = host.getBoundingClientRect();
-      hover = e.clientX - r.left;
-      dirty = true;
-    });
-    host.addEventListener("pointerleave", () => {
-      hover = null;
-      tip.classList.remove("on");
-      dirty = true;
-    });
+    const range = () => N.store.range;
+    const dom = () => (typeof opts.domain === "function" ? opts.domain() : opts.domain);
 
-    const padT = opts.pad != null ? opts.pad : 10;
-    const padB = 4;
-
-    function sample(a, rt) {
-      /* value at time rt, interpolated; null when the series has no data yet */
-      if (!a.length) return null;
-      if (rt <= a[0].t) return a[0].v;
-      for (let i = a.length - 1; i >= 0; i--) {
-        if (a[i].t <= rt) {
-          const n = a[i + 1];
-          if (!n) return a[i].v;
-          const k = (rt - a[i].t) / (n.t - a[i].t);
-          return a[i].v + (n.v - a[i].v) * k;
-        }
-      }
-      return a[0].v;
-    }
-
-    function draw(dt) {
-      const now = Date.now();
-      const rt = N.reduced ? N.store.lastT || now : now - LAG;
-      const t0 = rt - span;
-      const sers = opts.series.map((s) => ({ s, a: s.get() }));
-      const has = sers.some((x) => x.a.length > 1);
-      host.classList.toggle("loading", !sers.some((x) => x.a.length));
-
-      /* y range: ease toward the visible min/max so the line never snaps */
-      let mn = Infinity, mx = -Infinity;
-      for (const { a } of sers)
-        for (const p of a) if (p.t >= t0 - 4000 && p.t <= rt + 4000) { if (p.v < mn) mn = p.v; if (p.v > mx) mx = p.v; }
-      let tlo, thi;
-      if (opts.fixed) [tlo, thi] = opts.fixed;
-      else if (mn === Infinity) [tlo, thi] = [0, opts.minSpan || 10];
-      else {
-        const minSpan = opts.minSpan || 10;
-        let c = (mn + mx) / 2, sp = Math.max(mx - mn, minSpan) * 1.18;
-        tlo = c - sp / 2;
-        thi = c + sp / 2;
-        if (opts.floor0 && tlo < 0) { thi -= tlo; tlo = 0; }
-      }
-      if (lo == null || N.reduced) { lo = tlo; hi = thi; }
-      else {
-        const k = 1 - Math.exp(-dt * 4.5);
-        lo += (tlo - lo) * k;
-        hi += (thi - hi) * k;
-        if (Math.abs(tlo - lo) + Math.abs(thi - hi) > 0.01) dirty = true;
-      }
-      const X = (t) => ((t - t0) / span) * W;
-      const Y = (v) => padT + (1 - (v - lo) / (hi - lo || 1)) * (H - padT - padB);
-
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    function draw() {
+      if (!W) return;
+      const C = N.colors, now = Date.now(), R = range(), t0 = now - R;
+      const [lo, hi] = dom();
+      const x = (t) => PAD.l + ((t - t0) / R) * (W - PAD.l - PAD.r);
+      const y = (v) => PAD.t + (1 - (v - lo) / (hi - lo)) * (H - PAD.t - PAD.b);
+      const all = opts.data();
+      const data = N.store.window(all, R + 5000);
       ctx.clearRect(0, 0, W, H);
-      const fg = N.colors.fg, mute = N.colors.mute;
+      ctx.font = "11px " + getComputedStyle(document.body).fontFamily;
+      ctx.textBaseline = "middle";
 
-      /* baseline hairline, always */
-      ctx.strokeStyle = `rgba(${mute},.16)`;
+      /* y grid + labels */
       ctx.lineWidth = 1;
-      ctx.setLineDash([2, 4]);
-      ctx.beginPath();
-      ctx.moveTo(0, H - 0.5);
-      ctx.lineTo(W, H - 0.5);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      if (!has) return;
-
-      let head = null;
-      sers.forEach(({ s, a }, idx) => {
-        if (a.length < 2) return;
-        const pts = [];
-        for (let i = 0; i < a.length; i++) {
-          const p = a[i];
-          if (p.t > rt) break;
-          if (p.t < t0 - 20000) continue;
-          pts.push([X(p.t), Y(p.v)]);
-        }
-        const ev = sample(a, rt);
-        pts.push([X(rt), Y(ev)]);
-        if (pts.length < 2) return;
-        const col = s.tone === "b" ? mute : fg;
+      ctx.textAlign = "right";
+      const yt = opts.ticks || niceTicks(lo, hi, 5);
+      yt.forEach((v) => {
+        const py = Math.round(y(v)) + 0.5;
+        ctx.strokeStyle = C.line;
         ctx.beginPath();
-        ctx.moveTo(pts[0][0], pts[0][1]);
-        for (let i = 1; i < pts.length - 1; i++) {
-          const mx2 = (pts[i][0] + pts[i + 1][0]) / 2, my2 = (pts[i][1] + pts[i + 1][1]) / 2;
-          ctx.quadraticCurveTo(pts[i][0], pts[i][1], mx2, my2);
-        }
-        const l = pts[pts.length - 1];
-        ctx.lineTo(l[0], l[1]);
-        if (idx === 0 && opts.area !== false) {
-          ctx.save();
-          ctx.lineTo(l[0], H);
-          ctx.lineTo(pts[0][0], H);
-          ctx.closePath();
-          const g = ctx.createLinearGradient(0, padT, 0, H);
-          g.addColorStop(0, `rgba(${fg},.16)`);
-          g.addColorStop(1, `rgba(${fg},0)`);
-          ctx.fillStyle = g;
-          ctx.fill();
-          ctx.restore();
-          ctx.beginPath();
-          ctx.moveTo(pts[0][0], pts[0][1]);
-          for (let i = 1; i < pts.length - 1; i++) {
-            const mx2 = (pts[i][0] + pts[i + 1][0]) / 2, my2 = (pts[i][1] + pts[i + 1][1]) / 2;
-            ctx.quadraticCurveTo(pts[i][0], pts[i][1], mx2, my2);
-          }
-          ctx.lineTo(l[0], l[1]);
-        }
-        ctx.strokeStyle = `rgba(${col},${s.tone === "b" ? 0.85 : 1})`;
-        ctx.lineWidth = 1.5;
-        ctx.lineJoin = "round";
-        ctx.lineCap = "round";
+        ctx.moveTo(PAD.l, py);
+        ctx.lineTo(W - PAD.r, py);
         ctx.stroke();
-        if (opts.head !== false && !head) head = { x: l[0], y: l[1], col };
-        s._ev = ev;
+        ctx.fillStyle = C.fg3;
+        ctx.fillText(fmt(v), PAD.l - 8, py);
+      });
+      /* x grid + labels */
+      const step = X_TICKS.find((r) => R <= r[0])[1];
+      ctx.textBaseline = "alphabetic";
+      for (let ago = 0; ago <= R; ago += step) {
+        const px = Math.round(x(now - ago)) + 0.5;
+        if (ago) {
+          ctx.strokeStyle = C.line;
+          ctx.globalAlpha = 0.5;
+          ctx.beginPath();
+          ctx.moveTo(px, PAD.t);
+          ctx.lineTo(px, H - PAD.b);
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
+        ctx.fillStyle = C.fg3;
+        ctx.textAlign = ago === 0 ? "right" : ago >= R ? "left" : "center";
+        ctx.fillText(xLabel(ago), ago === 0 ? px + 2 : ago >= R ? px - 2 : px, H - 6);
+      }
+
+      /* clip to the plot for everything time-based */
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(PAD.l, PAD.t - 2, W - PAD.l - PAD.r + 1, H - PAD.t - PAD.b + 4);
+      ctx.clip();
+
+      /* bands (asleep, etc.) */
+      (opts.bands ? opts.bands(data) : []).forEach((b) => {
+        const a = Math.max(PAD.l, x(b.t0)), z = Math.min(W - PAD.r, x(b.t1));
+        if (z <= a) return;
+        ctx.fillStyle = C.fg;
+        ctx.globalAlpha = 0.05;
+        ctx.fillRect(a, PAD.t, z - a, H - PAD.t - PAD.b);
+        ctx.globalAlpha = 1;
+        if (b.label && z - a > 70) {
+          ctx.fillStyle = C.fg3;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(b.label, (a + z) / 2, PAD.t + 12);
+        }
       });
 
-      /* live head: a dot with a slow halo */
-      if (head && hover == null) {
-        const ph = N.reduced ? 0 : (now % 2400) / 2400;
+      /* reference lines */
+      (opts.refs || []).forEach((r) => {
+        const py = Math.round(y(r.v)) + 0.5;
+        ctx.setLineDash([3, 4]);
+        ctx.strokeStyle = C.fg3;
+        ctx.globalAlpha = 0.55;
         ctx.beginPath();
-        ctx.arc(head.x, head.y, 3 + ph * 7, 0, 7);
-        ctx.fillStyle = `rgba(${head.col},${0.16 * (1 - ph)})`;
-        ctx.fill();
-        ctx.beginPath();
-        ctx.arc(head.x, head.y, 2.6, 0, 7);
-        ctx.fillStyle = `rgb(${head.col})`;
-        ctx.fill();
-        if (!N.reduced) dirty = true;
-      }
-
-      /* crosshair */
-      if (hover != null) {
-        const x = Math.max(0, Math.min(W, hover));
-        const t = t0 + (x / W) * span;
-        ctx.strokeStyle = `rgba(${mute},.5)`;
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(Math.round(x) + 0.5, 0);
-        ctx.lineTo(Math.round(x) + 0.5, H);
+        ctx.moveTo(PAD.l, py);
+        ctx.lineTo(W - PAD.r, py);
         ctx.stroke();
-        const rows = [];
-        sers.forEach(({ s, a }) => {
-          const v = sample(a, t);
-          if (v == null) return;
-          ctx.beginPath();
-          ctx.arc(x, Y(v), 3.2, 0, 7);
-          ctx.fillStyle = `rgb(${s.tone === "b" ? mute : fg})`;
-          ctx.fill();
-          ctx.lineWidth = 2;
-          ctx.strokeStyle = "rgba(0,0,0,.35)";
-          ctx.stroke();
-          rows.push(
-            (opts.series.length > 1 ? `<i class="${s.tone === "b" ? "b" : ""}"></i>` : "") +
-              `<b>${opts.fmt(v)}</b>` +
-              (s.label ? ` <span class="sub">${s.label}</span>` : "")
-          );
-        });
-        if (rows.length) {
-          tip.innerHTML = rows.join("<br>") + `<small>${N.mmss((rt - t) / 1000)}</small>`;
-          tip.classList.add("on");
-          const tw = tip.offsetWidth;
-          const left = x + 12 + tw > W ? x - 12 - tw : x + 12;
-          tip.style.transform = `translate(${Math.max(0, left)}px, 2px)`;
+        ctx.setLineDash([]);
+        ctx.globalAlpha = 1;
+        if (r.label) {
+          ctx.fillStyle = C.fg3;
+          ctx.textAlign = "right";
+          ctx.textBaseline = "bottom";
+          ctx.fillText(r.label, W - PAD.r - 4, py - 3);
         }
-      }
+      });
+
+      /* series */
+      const gap = Math.max(6000, medianDt(data) * 3.5);
+      series.forEach((s, si) => {
+        const color = C[s.tone];
+        ctx.strokeStyle = color;
+        ctx.lineWidth = si === 0 ? 1.75 : 1.5;
+        ctx.lineJoin = "round";
+        ctx.setLineDash(s.dash ? [4, 3] : []);
+        const segs = [];
+        let seg = null, prev = null;
+        data.forEach((d) => {
+          const v = s.get(d);
+          if (v == null || Number.isNaN(v)) return void (seg = null);
+          const p = [x(d.t), y(Math.min(hi, Math.max(lo, v)))];
+          if (seg && d.t - prev.t <= gap) seg.push(p);
+          else segs.push((seg = [p]));
+          prev = d;
+        });
+        segs.forEach((p) => {
+          if (p.length === 1) {
+            /* a lone sample has no segment, so mark it */
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.arc(p[0][0], p[0][1], 2, 0, 6.3);
+            ctx.fill();
+            return;
+          }
+          ctx.beginPath();
+          p.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])));
+          ctx.stroke();
+          if (si === 0 && opts.fill) {
+            ctx.save();
+            ctx.setLineDash([]);
+            ctx.globalAlpha = 0.07;
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            p.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])));
+            ctx.lineTo(p[p.length - 1][0], y(lo));
+            ctx.lineTo(p[0][0], y(lo));
+            ctx.fill();
+            ctx.restore();
+          }
+        });
+        ctx.setLineDash([]);
+      });
+      ctx.restore();
+
+      /* hover */
+      const last = data[data.length - 1];
+      legItems.forEach((v, i) => {
+        const d = hover ? nearest(data, hover.t) : last;
+        const val = d ? series[i].get(d) : null;
+        v.textContent = val == null || Number.isNaN(val) ? series[i].na || "—" : (series[i].fmt || fmt)(val) + (opts.unit ? " " + opts.unit : "");
+      });
+      if (hover) {
+        const d = nearest(data, hover.t);
+        if (!d || Math.abs(d.t - hover.t) > Math.max(gap, R / 40)) return tipHide();
+        const px = Math.round(x(d.t)) + 0.5;
+        ctx.strokeStyle = C.fg2;
+        ctx.globalAlpha = 0.5;
+        ctx.beginPath();
+        ctx.moveTo(px, PAD.t);
+        ctx.lineTo(px, H - PAD.b);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+        const rows = [];
+        series.forEach((s) => {
+          const v = s.get(d);
+          if (v == null || Number.isNaN(v)) return;
+          ctx.fillStyle = C.panel;
+          ctx.strokeStyle = C[s.tone];
+          ctx.lineWidth = 1.75;
+          ctx.beginPath();
+          ctx.arc(px, y(Math.min(hi, Math.max(lo, v))), 3.5, 0, 6.3);
+          ctx.fill();
+          ctx.stroke();
+          rows.push(h("div.tr", h("i.sw" + (s.dash ? ".dash" : ""), { style: `--c:var(--c-${s.tone})` }), h("span", s.label), h("b", (s.fmt || fmt)(v) + (opts.unit ? " " + opts.unit : ""))));
+        });
+        const ago = Math.round((now - d.t) / 1000);
+        tip.replaceChildren(h("div.th", (ago < 2 ? "now" : ago < 90 ? ago + " s ago" : Math.floor(ago / 60) + " min " + (ago % 60) + " s ago") + "  ·  " + N.clock(d.t)), ...(rows.length ? rows : [h("div.tr", h("span", opts.empty || "No reading"))]));
+        tip.hidden = false;
+        const tw = tip.offsetWidth;
+        tip.style.left = Math.min(W - tw - 4, Math.max(4, px + (px > W / 2 ? -tw - 12 : 12))) + "px";
+        tip.style.top = PAD.t + 6 + "px";
+      } else tipHide();
     }
+    function tipHide() {
+      tip.hidden = true;
+    }
+    function medianDt(d) {
+      if (d.length < 3) return 1500;
+      const a = [];
+      for (let i = Math.max(1, d.length - 40); i < d.length; i++) a.push(d[i].t - d[i - 1].t);
+      return a.sort((p, q) => p - q)[a.length >> 1];
+    }
+    function nearest(d, t) {
+      let best = null, bd = Infinity;
+      for (let i = d.length - 1; i >= 0; i--) {
+        const dd = Math.abs(d[i].t - t);
+        if (dd < bd) (bd = dd), (best = d[i]);
+        else if (d[i].t < t) break;
+      }
+      return best;
+    }
+    plot.addEventListener("pointermove", (e) => {
+      const r = plot.getBoundingClientRect();
+      const px = e.clientX - r.left;
+      if (px < PAD.l || px > W - PAD.r) hover = null;
+      else hover = { t: Date.now() - range() + ((px - PAD.l) / (W - PAD.l - PAD.r)) * range() };
+      draw();
+    });
+    plot.addEventListener("pointerleave", () => {
+      hover = null;
+      draw();
+    });
+    const api = { el, draw, destroy: () => (live.delete(api), ro.disconnect()) };
+    N.bus.on("theme", draw);
+    register(api);
+    requestAnimationFrame(fit);
+    return api;
+  };
 
-    let last = 0;
-    const loop = (dt) => {
-      if (!alive) return false;
-      if (!host.isConnected || host.offsetParent === null) return;
-      last += dt;
-      /* continuous scroll needs every frame; reduced motion only repaints on a new sample/hover */
-      if (N.reduced && !dirty && N.store.lastT === loop._t) return;
-      loop._t = N.store.lastT;
-      dirty = false;
-      draw(last);
-      last = 0;
-    };
-    N.raf.add(loop);
-    const offTheme = N.bus.on("theme", () => (dirty = true));
-
-    return {
-      destroy() {
-        alive = false;
-        offTheme();
-        ro.disconnect();
-      },
-    };
+  /* A tiny trend line for the vitals list: same fixed domain idea, no axes. */
+  N.Spark = function (host, opts) {
+    const canvas = h("canvas.spark", { "aria-hidden": "true" });
+    host.append(canvas);
+    const ctx = canvas.getContext("2d");
+    function draw() {
+      const r = canvas.getBoundingClientRect();
+      if (!r.width) return;
+      const dpr = window.devicePixelRatio || 1;
+      if (canvas.width !== Math.round(r.width * dpr)) {
+        canvas.width = Math.round(r.width * dpr);
+        canvas.height = Math.round(r.height * dpr);
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const W = r.width, H = r.height, R = N.store.range, now = Date.now(), [lo, hi] = opts.domain;
+      ctx.clearRect(0, 0, W, H);
+      ctx.strokeStyle = N.colors.fg2;
+      ctx.lineWidth = 1.25;
+      ctx.lineJoin = "round";
+      let open = false, prev = 0;
+      ctx.beginPath();
+      N.store.window(opts.data(), R).forEach((d) => {
+        const v = opts.get(d);
+        if (v == null || Number.isNaN(v)) return void (open = false);
+        const px = ((d.t - (now - R)) / R) * W, py = 2 + (1 - (Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo)) * (H - 4);
+        if (open && d.t - prev < 6000) ctx.lineTo(px, py);
+        else ctx.moveTo(px, py);
+        open = true;
+        prev = d.t;
+      });
+      ctx.stroke();
+    }
+    const api = { el: canvas, draw, destroy: () => live.delete(api) };
+    register(api);
+    requestAnimationFrame(draw);
+    return api;
   };
 })();
