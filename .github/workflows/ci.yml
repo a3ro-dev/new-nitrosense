@@ -18,6 +18,12 @@ jobs:
           go-version: "1.23"
       - run: go vet ./...
       - run: go test ./...
+      # Explorer/taskbar icon for both exes (writes rsrc_windows_*.syso next to main.go)
+      - run: |
+          go install github.com/tc-hib/go-winres@latest
+          cd cmd/nitro && go-winres simply --arch amd64 --icon ../../assets/icon-256.png
+          cd ../nitro-tray && go-winres simply --arch amd64 --icon ../../assets/icon-256.png
+        shell: bash
       - run: go build -trimpath -ldflags "-s -w" -o dist/nitro.exe ./cmd/nitro
       - run: go build -trimpath -ldflags "-s -w -H windowsgui" -o dist/nitro-tray.exe ./cmd/nitro-tray
       - run: ls -l dist
