@@ -19,6 +19,9 @@ jobs:
       - run: go vet ./...
       - run: go test ./...
       - run: go build -trimpath -ldflags "-s -w" -o dist/nitro.exe ./cmd/nitro
+      - run: go build -trimpath -ldflags "-s -w -H windowsgui" -o dist/nitro-tray.exe ./cmd/nitro-tray
+      - run: ls -l dist
+        shell: bash
       - uses: actions/upload-artifact@v4
         with:
           name: nitro-windows-amd64
