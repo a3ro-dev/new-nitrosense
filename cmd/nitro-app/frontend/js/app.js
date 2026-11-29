@@ -91,10 +91,12 @@
     dot.className = "dot ok";
     stateTxt.textContent = `${MODE[s.fan_mode] || N.cap(s.fan_mode)} fans · ${N.cap(s.operating_mode)}`;
   });
+  const devChip = h("span.pill", { hidden: true }, "Simulated sensors"); // only with --dev-fake
   const wb = (cls, label, svg, fn) => h("button" + cls, { type: "button", "aria-label": label, onclick: () => fn().catch(() => {}), html: svg });
   const bar = h("header.titlebar",
     h("div.brand", N.logo(), h("span", "Nitro")),
     h("div.tb-gap"),
+    devChip,
     h("span.pill", { "aria-live": "polite" }, dot, stateTxt),
     h("div.winbtns",
       wb("", "Minimise", '<svg width="10" height="10" viewBox="0 0 10 10"><path d="M0 5h10" stroke="currentColor"/></svg>', () => N.api.minimise()),
@@ -117,6 +119,7 @@
     if (cfg) Object.assign(N.settings, cfg);
     if (info) {
       S.info = info;
+      devChip.hidden = !info.dev;
       document.documentElement.classList.toggle("native", !info.browser);
     }
     N.applyTheme();
