@@ -92,7 +92,7 @@ func (s *service) fanAndThermalChecks() []Check {
 	if e, _ := s.ctlErr.Load().(string); e != "" {
 		cs = append(cs, chk("fans", "Software controller", warn, "%s", e))
 	}
-	cs = append(cs, thermalChecks(rs)...)
+	cs = append(cs, thermalChecks(rs, s.cpuNow(rs[len(rs)-1]))...)
 	return append(cs, s.cpuSourceCheck(rs[len(rs)-1]))
 }
 
@@ -133,13 +133,17 @@ func cmp2(a, b string) string {
 	return b
 }
 
-func thermalChecks(rs []reading) []Check {
+// cpu is the trusted CPU reading (real package temp via PawnIO, or the EC value if it demonstrably moves).
+func thermalChecks(rs []reading, cpu cpuInfo) []Check {
 	r := rs[len(rs)-1]
+	if !cpu.valid {
+		cpu.temp = 0 // the EC's frozen value would pass as "ok"; report it as unavailable instead
+	}
 	cs := []Check{}
 	for _, t := range []struct {
 		name string
 		v    float64
-	}{{"CPU temp", r.CPUTemp}, {"GPU temp", r.GPUTemp}, {"System temp", r.SysTemp}} {
+	}{{"CPU temp", cpu.temp}, {"GPU temp", r.GPUTemp}, {"System temp", r.SysTemp}} {
 		switch {
 		case t.v <= 0:
 			cs = append(cs, chk("thermals", t.name, skip, "sensor not available"))
@@ -151,7 +155,9 @@ func thermalChecks(rs []reading) []Check {
 			cs = append(cs, chk("thermals", t.name, ok, "%.0f°C (warn at 85°C, fail at 95°C)", t.v))
 		}
 	}
-	cs = append(cs, cpuSensorSanity(rs))
+	if !cpu.valid { // with a real sensor the EC's stuck value no longer matters
+		cs = append(cs, cpuSensorSanity(rs))
+	}
 	return cs
 }
 
