@@ -62,8 +62,14 @@ the fans fully off and lets the chassis heat-soak until the curve kicks in.
 NitroSense offers no way to change that curve. `nitro curve` replaces Auto
 with a software curve that never drops below 25%.
 
-Also: the service's `CPU_TEMPERATURE` is stuck at 25°C on this model, so
-anything driven by it is wrong. The curve uses the hottest sensor.
+Also: every Windows-visible CPU temperature on this model is a frozen 25°C: the service's
+`CPU_TEMPERATURE`, the EC via WMI sensor 0x01, and the ACPI thermal zone (298 K). The real value
+only exists in the CPU's own MSRs, which `internal/cpusensor` reads through the signed
+[PawnIO](https://pawnio.eu) driver (the app runs elevated). Package temp is `TjMax - bits 22:16` of
+`IA32_PACKAGE_THERM_STATUS` (0x1B1), per core from `IA32_THERM_STATUS` (0x19C) with the thread pinned
+to each core, TjMax from `MSR_TEMPERATURE_TARGET` (0x1A2), package power from the RAPL energy counter
+(0x611, unit from 0x606). Without PawnIO, `CPUTempValid` is false and the fan controller ignores the
+EC's CPU value and follows GPU/system temperatures.
 
 ## WMI encodings (AcerGamingFunction)
 
