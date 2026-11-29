@@ -28,6 +28,11 @@ NitroSense uses), so it needs no admin rights. `nitro --backend wmi status` (als
 `curve`) skips Acer's services and calls the EC's WMI interface directly; that needs an
 elevated terminal and has not been run on real hardware yet.
 
+CPU temperature: Windows only sees a frozen 25°C on this laptop. `scripts/install.ps1` installs the
+signed [PawnIO](https://pawnio.eu) driver (pinned, hash-checked) and the app, running elevated, reads
+the real package/per-core temperature and package watts from the CPU's MSRs (read only). Without it
+`nitro status` shows CPU `n/a` and the fan curve follows the GPU/system sensors.
+
 How it works and why Auto shows 0 RPM: [docs/reverse-engineering.md](docs/reverse-engineering.md).
 
 Tested on: Nitro ANV15-51.
