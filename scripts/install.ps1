@@ -25,7 +25,12 @@ $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
 if (($userPath -split ';') -notcontains $dest) {
     [Environment]::SetEnvironmentVariable('Path', ($userPath.TrimEnd(';') + ";$dest"), 'User')
 }
-Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'new-nitrosense' -Value "`"$dest\nitro-tray.exe`""
-
-Start-Process "$dest\nitro-tray.exe" -WorkingDirectory $dest
+# Only one process may drive the fans: the app if it shipped (starts hidden; the key shows it), else the tray.
+if (Test-Path "$dest\nitro-app.exe") {
+    Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'new-nitrosense' -Value "`"$dest\nitro-app.exe`" --background"
+    Start-Process "$dest\nitro-app.exe" -WorkingDirectory $dest
+} else {
+    Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'new-nitrosense' -Value "`"$dest\nitro-tray.exe`""
+    Start-Process "$dest\nitro-tray.exe" -WorkingDirectory $dest
+}
 Write-Host "Installed to $dest"
