@@ -8,7 +8,7 @@
       N.Chart(temps, {
         height: 300, unit: "°C", domain: [20, 100], ticks: [20, 40, 60, 80, 100], fill: true, data: () => S.snaps,
         refs: [{ v: 80, label: "80 warm" }, { v: 90, label: "90 hot" }],
-        series: [{ label: "GPU", get: (s) => s.gpu_temp }, { label: "System", get: (s) => s.sys_temp }, { label: "CPU", na: "unavailable", get: (s) => (s.cpu_temp_valid ? s.cpu_temp : null) }],
+        series: [{ label: "GPU", get: (s) => s.gpu_temp }, { label: "System", na: "unavailable", get: (s) => (s.sys_temp_valid ? s.sys_temp : null) }, { label: "CPU", na: "unavailable", get: (s) => (s.cpu_temp_valid ? s.cpu_temp : null) }],
       });
 
       /* CPU */
@@ -61,7 +61,7 @@
           return h("div.row", h("div.t", h("b", name)), h("dl.mini", { style: "grid-template-columns:repeat(3,auto);gap:0 18px;text-align:right" },
             h("dt", "min"), h("dt", "avg"), h("dt", "max"), h("dd", N.int(Math.min(...v)) + " °C"), h("dd", N.int(avg) + " °C"), h("dd", N.int(Math.max(...v)) + " °C")));
         };
-        statBody.replaceChildren(row("GPU", (s) => s.gpu_temp), row("System", (s) => s.sys_temp), row("CPU", (s) => (s.cpu_temp_valid ? s.cpu_temp : null)));
+        statBody.replaceChildren(row("GPU", (s) => s.gpu_temp), row("System", (s) => (s.sys_temp_valid ? s.sys_temp : null)), row("CPU", (s) => (s.cpu_temp_valid ? s.cpu_temp : null)));
         stats.querySelector(".hd .sub").textContent = "last " + (S.range === 60000 ? "minute" : S.range === 300000 ? "5 minutes" : "30 minutes");
       }
       const off = S.on((w) => {

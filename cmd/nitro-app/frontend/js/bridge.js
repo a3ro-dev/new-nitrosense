@@ -155,10 +155,10 @@
   };
 
   /* The temperature that drives the shared fan curve: the CPU counts 10 °C cooler (see core.cpuOffset). */
-  S.driving = (s) => Math.max(s.gpu_temp || 0, s.sys_temp || 0, s.cpu_temp_valid ? s.cpu_temp - 10 : 0);
+  S.driving = (s) => Math.max(s.gpu_temp || 0, (s.sys_temp_valid && s.sys_temp) || 0, s.cpu_temp_valid ? s.cpu_temp - 10 : 0);
   /* The hottest real sensor, and its name. */
   S.hottest = (s) => {
-    const c = [["GPU", s.gpu_temp], ["System", s.sys_temp]];
+    const c = [["GPU", s.gpu_temp], ["System", s.sys_temp_valid ? s.sys_temp : 0]];
     if (s.cpu_temp_valid) c.push(["CPU", s.cpu_temp]);
     return c.reduce((a, b) => (b[1] > a[1] ? b : a), ["", -Infinity]);
   };

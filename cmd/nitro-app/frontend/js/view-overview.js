@@ -37,7 +37,7 @@
       const tChart = N.Chart(temps, {
         height: 170, unit: "°C", domain: [20, 100], ticks: [20, 40, 60, 80, 100], fill: true,
         data: () => S.snaps, refs: [{ v: 80, label: "80 warm" }, { v: 90, label: "90 hot" }],
-        series: [{ label: "GPU", get: (s) => s.gpu_temp }, { label: "System", get: (s) => s.sys_temp }, { label: "CPU", na: "unavailable", get: (s) => (s.cpu_temp_valid ? s.cpu_temp : null) }],
+        series: [{ label: "GPU", get: (s) => s.gpu_temp }, { label: "System", na: "unavailable", get: (s) => (s.sys_temp_valid ? s.sys_temp : null) }, { label: "CPU", na: "unavailable", get: (s) => (s.cpu_temp_valid ? s.cpu_temp : null) }],
         fmt: (v) => N.int(v), empty: "No reading",
       });
 
@@ -55,7 +55,7 @@
       const vit = h("div.vit",
         h("div.vgrp", "Temperature"),
         row("GPU", (s) => s.gpu_temp, N.int, "°C", [20, 100], "snaps"),
-        row("System", (s) => s.sys_temp, N.int, "°C", [20, 100], "snaps"),
+        row("System", (s) => (s.sys_temp_valid ? s.sys_temp : null), N.int, "°C", [20, 100], "snaps"),
         row("CPU", (s) => (s.cpu_temp_valid ? s.cpu_temp : null), N.int, "°C", [20, 100], "snaps", "Unavailable"),
         h("div.vgrp", "Fans"),
         row("CPU fan", (s) => s.cpu_fan_rpm, N.int, "rpm", [0, 8000], "snaps"),
