@@ -8,7 +8,15 @@ $acer = 'C:\Program Files\NitroSense\Prerequisites\NitroSenseLauncher.exe'
 
 Get-Process nitro-tray, nitro-app -ErrorAction SilentlyContinue | Stop-Process -Force -PassThru | Wait-Process -Timeout 15 -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $dest | Out-Null
-Get-ChildItem $src -Filter '*.exe' | Copy-Item -Destination $dest -Force
+# An exe can stay locked for a moment after its process dies (WebView2, Defender scans), but a locked file
+# can still be renamed: move the old ones aside, copy, then drop the leftovers (next install if still locked).
+Get-ChildItem $dest -Filter '*.old' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+Get-ChildItem $src -Filter '*.exe' | ForEach-Object {
+    $t = Join-Path $dest $_.Name
+    if (Test-Path $t) { Move-Item $t "$t.$([guid]::NewGuid().ToString('N')).old" -Force }
+    Copy-Item $_.FullName $t -Force
+}
+Get-ChildItem $dest -Filter '*.old' | Remove-Item -Force -ErrorAction SilentlyContinue
 Copy-Item "$src\uninstall.ps1" $dest -Force
 
 # PawnIO (signed driver, https://pawnio.eu) lets the app read the real CPU temperature from MSRs: every
