@@ -11,6 +11,38 @@ New-Item -ItemType Directory -Force $dest | Out-Null
 Get-ChildItem $src -Filter '*.exe' | Copy-Item -Destination $dest -Force
 Copy-Item "$src\uninstall.ps1" $dest -Force
 
+# PawnIO (signed driver, https://pawnio.eu) lets the app read the real CPU temperature from MSRs: every
+# Windows-visible CPU sensor on this laptop is a frozen 25 C. The IntelMSR module is embedded in nitro-app,
+# so only the driver is needed. Pinned to one release; skipped if PawnIO is already installed.
+$pawnVersion = '2.2.0'
+$pawnSha256  = '1F519A22E47187F70A1379A48CA604981C4FCF694F4E65B734AAA74A9FBA3032'
+$pawnUrl     = "https://github.com/namazso/PawnIO.Setup/releases/download/$pawnVersion/PawnIO_setup.exe"
+$pawnKey     = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PawnIO'
+$pawnHave    = (Get-ItemProperty $pawnKey -ErrorAction SilentlyContinue).DisplayVersion
+if ($pawnHave) {
+    Write-Host "PawnIO $pawnHave already installed"
+} else {
+    try {
+        $tmp = Join-Path $env:TEMP "new-nitrosense-pawnio-$([guid]::NewGuid().ToString('N'))"
+        New-Item -ItemType Directory $tmp | Out-Null
+        $setup = Join-Path $tmp 'PawnIO_setup.exe'
+        Invoke-WebRequest $pawnUrl -OutFile $setup -UseBasicParsing
+        $got = (Get-FileHash $setup -Algorithm SHA256).Hash
+        if ($got -ne $pawnSha256) { throw "PawnIO_setup.exe hash $got does not match the pinned $pawnSha256" }
+        $sig = Get-AuthenticodeSignature $setup
+        if ($sig.Status -ne 'Valid') { throw "PawnIO_setup.exe signature is $($sig.Status)" }
+        $p = Start-Process $setup -ArgumentList '-install', '-silent' -Wait -PassThru
+        # 3010 = installed, restart needed before the driver loads
+        if ($p.ExitCode -eq 3010) { Write-Warning 'PawnIO installed; restart Windows before the CPU temperature works.' }
+        elseif ($p.ExitCode -ne 0) { throw "PawnIO installer exited with $($p.ExitCode)" }
+        else { Write-Host "PawnIO $pawnVersion installed" }
+    } catch {
+        Write-Warning "PawnIO not installed ($_). The app still works, but without a real CPU temperature."
+    } finally {
+        if ($tmp) { Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+}
+
 # The NitroSense key: AcerHardwareService runs $acer on every press. Keep Acer's copy once, then swap ours in.
 if (Test-Path $acer) {
     if (-not (Test-Path "$acer.orig")) { Copy-Item $acer "$acer.orig" }
