@@ -223,12 +223,14 @@ type ctlState struct {
 	cpu   float64 // smoothed CPU package temperature, 0 until the first real reading
 }
 
-// CPU package temps jump 20°C+ on short bursts; follow them with a ~10 s time constant (2 s ticks)
-// so a burst doesn't send the fans to 100%. And laptop CPUs are built to run ~10°C hotter than the
-// GPU/system sensors the shared curve was tuned for (TjMax 100°C), so the CPU counts 10°C cooler.
+// CPU package temps jump 20-30°C within seconds on load bursts (measured 68<->100°C at ~40% load).
+// Follow heat quickly but let go slowly (~40 s), and limit how fast the fan percent may change, so the
+// fans ramp up promptly and come down smoothly instead of surging with every burst. Laptop CPUs are built
+// to run ~10°C hotter than the GPU/system sensors the shared curve was tuned for, so the CPU counts 10°C cooler.
 const (
-	cpuSmoothing = 0.2
-	cpuOffset    = 10.0
+	cpuRise, cpuFall = 0.3, 0.05
+	cpuOffset        = 10.0
+	slewUp, slewDown = 15, 3 // fan percent per 2 s tick
 )
 
 // tick reads the EC, picks a percent from the hottest real sensor and writes it if it changed.
@@ -240,10 +242,7 @@ func (s *service) tick(c *ctlState) error {
 	// the EC's CPU temperature is stuck at 25°C on the ANV15-51: use it only if it is real (MSR sensor)
 	hot := max(r.GPUTemp, r.SysTemp)
 	if cpu := s.cpuNow(r); cpu.valid {
-		if c.cpu == 0 {
-			c.cpu = cpu.temp
-		}
-		c.cpu += cpuSmoothing * (cpu.temp - c.cpu)
+		c.cpu = curve.Smooth(c.cpu, cpu.temp, cpuRise, cpuFall)
 		hot = max(hot, c.cpu-cpuOffset)
 	}
 	var target int
@@ -252,6 +251,7 @@ func (s *service) tick(c *ctlState) error {
 	} else {
 		target = curve.Hysteresis(c.cur, curve.Pct(c.pts, hot), 5)
 	}
+	target = curve.Slew(c.cur, target, slewUp, slewDown)
 	// rewrite if the EC left custom mode behind our back (NitroSense, a hotkey)
 	if target != c.cur || r.Mode != ades.FanCustom {
 		if err := s.be.setFans(ades.FanCustom, target, target); err != nil {
