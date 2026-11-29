@@ -74,7 +74,7 @@ func (f *Fake) Snapshot() (Snapshot, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return Snapshot{
-		Time: time.Now(), CPUTemp: 55 + 12*math.Sin(t), CPUTempValid: true, CPUCoreTemps: []float64{54, 56, 53, 55, 58, 57}, CPUPowerW: 18 + 10*math.Sin(t), GPUTemp: 48 + 8*math.Sin(t/2), SysTemp: 40,
+		Time: time.Now(), CPUTemp: 55 + 12*math.Sin(t), CPUTempValid: true, SysTempValid: true, CPUCoreTemps: []float64{54, 56, 53, 55, 58, 57}, CPUPowerW: 18 + 10*math.Sin(t), GPUTemp: 48 + 8*math.Sin(t/2), SysTemp: 40,
 		CPUFanRPM: 3000 + int(800*math.Sin(t)), GPUFanRPM: 2800 + int(700*math.Sin(t)),
 		CPUUsage: 30 + 20*math.Sin(t), GPUUsage: 10, RAMUsage: 62,
 		FanMode: f.mode, FanPct: f.pct, OperatingMode: f.opMode,

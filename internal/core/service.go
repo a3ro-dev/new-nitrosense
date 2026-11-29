@@ -48,6 +48,7 @@ type service struct {
 	cpuTried time.Time
 	openCPU  func() (cpuSource, error) // nil in tests: never touch the driver
 	frozen   frozenTracker             // judges the EC's CPU temperature when there is no MSR sensor
+	sysFrozen frozenTracker            // same for the EC's system sensor, which has no real source at all
 	bat      batteryCache
 }
 
@@ -96,8 +97,11 @@ func (s *service) Snapshot() (Snapshot, error) {
 		}
 	}
 	cpu := s.cpuNow(r)
+	s.cpuMu.Lock()
+	sysValid := s.sysFrozen.valid(time.Now(), r.SysTemp, r.CPUUsage, r.HaveUsage)
+	s.cpuMu.Unlock()
 	snap := Snapshot{Time: time.Now(), CPUTemp: cpu.temp, CPUTempValid: cpu.valid, CPUCoreTemps: cpu.cores, CPUPowerW: cpu.powerW,
-		GPUTemp: r.GPUTemp, SysTemp: r.SysTemp,
+		GPUTemp: r.GPUTemp, SysTemp: r.SysTemp, SysTempValid: sysValid,
 		CPUFanRPM: r.CPUFanRPM, GPUFanRPM: r.GPUFanRPM, CPUUsage: r.CPUUsage, GPUUsage: r.GPUUsage, RAMUsage: r.RAMUsage,
 		FanMode: fanModeName(r.Mode)}
 	if l := s.fanLabel(); l != "" {

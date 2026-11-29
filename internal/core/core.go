@@ -31,6 +31,7 @@ type Snapshot struct {
 	CPUPowerW     float64   `json:"cpu_power_w"`              // package power (RAPL), 0 when unknown
 	GPUTemp       float64   `json:"gpu_temp"`
 	SysTemp       float64   `json:"sys_temp"`
+	SysTempValid  bool      `json:"sys_temp_valid"` // false while the EC's system sensor has never moved (reads 38°C forever here)
 	CPUFanRPM     int       `json:"cpu_fan_rpm"`
 	GPUFanRPM     int       `json:"gpu_fan_rpm"`
 	CPUUsage      float64   `json:"cpu_usage"`
