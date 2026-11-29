@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>new-nitrosense - fan control for Acer Nitro, in one small exe</title>
+<meta name="description" content="A small Go replacement for Acer NitroSense. One static exe, no runtime. Fans, temperatures, dGPU, real CPU temperature.">
+<link rel="icon" href="icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#080405;--fg:#f4eceb;--mute:#97706c;--line:#4a1815;--hair:#26100f;--acc:#ff2a1f;--pad:clamp(20px,3.2vw,48px)}
+*{box-sizing:border-box;margin:0}
+html{scroll-behavior:smooth}
+:target{scroll-margin:0}
+body{background:radial-gradient(1200px 700px at 72% 18%,#3a0a08 0%,transparent 70%),radial-gradient(900px 600px at 10% 90%,#240605 0%,transparent 70%),var(--bg);color:var(--fg);font:400 17px/1.5 "Inter Tight",system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+a{color:inherit}
+code{font-family:"JetBrains Mono",monospace;font-size:.85em}
+.mono{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:12px;letter-spacing:.02em;text-transform:uppercase}
+.wrap{padding:0 var(--pad);max-width:1600px;margin:0 auto}
+.g{display:grid;grid-template-columns:repeat(12,1fr);gap:0 20px}
+nav{position:fixed;inset:0 0 auto 0;z-index:10;mix-blend-mode:difference;color:#fff}
+nav .wrap{display:flex;justify-content:space-between;padding-top:18px;padding-bottom:18px}
+nav a{text-decoration:none}
+nav .r{display:flex;gap:28px}
+.hero{min-height:100svh;position:relative;z-index:1;display:flex;flex-direction:column;justify-content:flex-end;padding-bottom:var(--pad);border-bottom:1px solid var(--line);overflow:hidden}
+#gl{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
+main,section,footer,.hero>.wrap:not(.meta){position:relative;z-index:1}
+h1{text-shadow:0 0 60px rgba(255,42,31,.35);font-weight:800;letter-spacing:-.055em;line-height:.82;font-size:clamp(88px,19vw,330px);position:relative}
+h1 i{font-style:normal;color:var(--acc);text-shadow:0 0 40px var(--acc)}
+.hero .sub{position:relative;margin-top:clamp(24px,4vw,56px);align-items:end}
+.hero p.lead{grid-column:1/6;font-size:clamp(20px,2vw,28px);line-height:1.2;letter-spacing:-.02em;font-weight:500}
+.hero .cta{grid-column:9/13;display:flex;flex-direction:column;gap:10px}
+.btn{display:flex;justify-content:space-between;align-items:center;padding:16px 18px;border:1px solid var(--line);text-decoration:none;font-weight:600;transition:background .2s,color .2s}
+.btn:hover{background:var(--fg);color:var(--bg)}
+.btn{border-color:#7a2520}.btn.p{background:var(--acc);border-color:var(--acc);color:#fff;box-shadow:0 0 32px rgba(255,42,31,.45)}.btn.p:hover{background:var(--fg);border-color:var(--fg);color:#080405}
+.meta{position:absolute;left:0;right:0;top:64px;display:flex;justify-content:space-between;color:var(--mute)}
+section{border-bottom:1px solid var(--line);padding:clamp(56px,9vw,140px) 0}
+.k{grid-column:1/4;color:var(--mute)}
+.k b{color:var(--acc);font-weight:500}
+h2{grid-column:4/13;font-weight:600;letter-spacing:-.04em;line-height:.98;font-size:clamp(36px,6vw,104px)}
+h2 em{font-style:normal;color:var(--mute)}
+.big{display:grid;grid-template-columns:repeat(3,1fr);margin-top:clamp(40px,6vw,96px);border-top:1px solid var(--line)}
+.big>div{padding:28px 20px 0 0}
+.big>div+div{padding-left:20px;border-left:1px solid var(--hair)}
+.big .n{font-weight:800;letter-spacing:-.06em;line-height:.85;font-size:clamp(64px,12vw,200px)}
+.big .n small{font-size:.28em;letter-spacing:-.02em;font-weight:600;margin-left:.1em}
+.big p{color:var(--mute);margin-top:14px;max-width:26ch}
+.list{margin-top:clamp(40px,6vw,96px)}
+.row{display:grid;grid-template-columns:repeat(12,1fr);gap:0 20px;padding:22px 0;border-top:1px solid var(--hair);align-items:baseline}
+.row:hover .t{color:var(--acc)}
+.row .i{grid-column:1/2;color:var(--mute)}
+.row .t{grid-column:2/6;font-weight:600;font-size:clamp(22px,2.4vw,34px);letter-spacing:-.03em;line-height:1.05;transition:color .2s}
+.row .d{grid-column:7/13;color:var(--mute);max-width:52ch}
+.shots{display:grid;grid-template-columns:repeat(12,1fr);gap:20px;margin-top:clamp(40px,6vw,96px)}
+.shots figure{overflow:hidden;border:1px solid #7a2520;background:#000;box-shadow:0 0 60px rgba(255,42,31,.12)}
+.shots img{width:100%;display:block;transition:transform .8s cubic-bezier(.2,.7,.2,1)}
+.shots figure:hover img{transform:scale(1.03)}
+.shots .a{grid-column:1/13}.shots .b{grid-column:1/7}.shots .c{grid-column:7/13}
+.shots figcaption{background:rgba(8,4,5,.92);padding:10px 14px;border-top:1px solid var(--line);display:flex;justify-content:space-between;color:var(--mute);position:relative}
+pre{font:400 14px/1.6 "JetBrains Mono",monospace;background:rgba(20,6,6,.85);border:1px solid var(--line);color:#e9e7e0;padding:28px;overflow:auto;margin-top:clamp(40px,6vw,80px)}
+pre .c{color:#7d7b74}pre .a{color:var(--acc)}
+.cols{display:grid;grid-template-columns:repeat(12,1fr);gap:20px;margin-top:clamp(40px,6vw,80px)}
+.cols>div:first-child{grid-column:1/7}.cols>div:last-child{grid-column:8/13}
+.cols p{color:var(--mute)}
+footer{padding:var(--pad) 0 calc(var(--pad)*1.5);overflow:hidden}
+footer .huge{font-weight:800;letter-spacing:-.06em;line-height:.8;font-size:clamp(60px,15.5vw,270px);white-space:nowrap}
+footer .huge i{font-style:normal;color:var(--acc)}
+footer .f{display:flex;justify-content:space-between;margin-top:32px;color:var(--mute);flex-wrap:wrap;gap:12px}
+.rv{opacity:0;transform:translateY(34px);transition:opacity .9s cubic-bezier(.2,.7,.2,1),transform .9s cubic-bezier(.2,.7,.2,1)}
+.rv.in{opacity:1;transform:none}
+.bar{position:fixed;left:0;top:0;height:3px;background:var(--acc);width:0;z-index:20}
+@media(max-width:860px){
+ #gl{opacity:.5}.hero p.lead{grid-column:1/13}.hero .cta{grid-column:1/13;margin-top:24px}
+ .k{grid-column:1/13;margin-bottom:20px}h2{grid-column:1/13}
+ .big{grid-template-columns:1fr}.big>div+div{border-left:0;padding-left:0;border-top:1px solid var(--hair);margin-top:28px}
+ .row .t{grid-column:2/13}.row .d{grid-column:2/13;margin-top:6px}
+ .shots .b,.shots .c{grid-column:1/13}.cols>div{grid-column:1/13!important}.cols>div+div{margin-top:24px}
+}
+@media(prefers-reduced-motion:reduce){.rv{opacity:1;transform:none;transition:none}html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<div class="bar" id="bar"></div>
+<nav class="mono"><div class="wrap"><a href="#top">Nitro / v1.0</a><div class="r"><a href="#what">What</a><a href="#how">How</a><a href="#get">Get it</a><a href="https://github.com/a3ro-dev/new-nitrosense">GitHub ↗</a></div></div></nav>
+
+<canvas id="gl" aria-hidden="true"></canvas>
+<header class="hero" id="top">
+  <div class="meta mono wrap"><span>Fan control for Acer Nitro</span><span>Windows / Go</span></div>
+  <div class="wrap" style="width:100%;position:relative;z-index:2">
+    <h1>Nitro<i>.</i></h1>
+    <div class="g sub">
+      <p class="lead">A 166&nbsp;MB Electron app, replaced by one small exe. Fans, temperatures, dGPU, and the real CPU temperature Acer never showed you.</p>
+      <div class="cta">
+        <a class="btn p" href="https://github.com/a3ro-dev/new-nitrosense/releases/latest"><span>Download v1.0.0</span><span>↓</span></a>
+        <a class="btn" href="https://github.com/a3ro-dev/new-nitrosense"><span>Source</span><span>↗</span></a>
+      </div>
+    </div>
+  </div>
+</header>
+
+<section id="what"><div class="wrap">
+  <div class="g"><div class="k mono rv"><b>01</b> / Why</div>
+  <h2 class="rv">NitroSense does four things. It takes <em>166 MB and a browser engine</em> to do them.</h2></div>
+  <div class="big">
+    <div class="rv"><div class="n"><span data-n="166">166</span><small>MB</small></div><p>Acer NitroSense, Electron, always resident.</p></div>
+    <div class="rv"><div class="n" style="color:var(--acc)"><span data-n="3">3</span><small>MB</small></div><p>The tray app. No window, no runtime.</p></div>
+    <div class="rv"><div class="n"><span data-n="1">1</span><small>exe</small></div><p>Static Go binary. CLI, tray, desktop and MCP share one core.</p></div>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <div class="g"><div class="k mono rv"><b>02</b> / What it does</div>
+  <h2 class="rv">Everything you open it for. <em>Nothing you don't.</em></h2></div>
+  <div class="list">
+    <div class="row rv"><span class="i mono">A</span><span class="t">Fan modes</span><span class="d">Auto, Max, Custom, Curve and Smart. Curve keeps a 25% floor; Smart adds load feed-forward and a temperature-trend pre-ramp.</span></div>
+    <div class="row rv"><span class="i mono">B</span><span class="t">Real CPU temperature</span><span class="d">Windows sees a frozen 25 °C on this laptop. Nitro reads the package and per-core temperature from the CPU's MSRs, read only.</span></div>
+    <div class="row rv"><span class="i mono">C</span><span class="t">dGPU and power</span><span class="d">Whether the GPU is asleep, what it draws, battery rate, and the operating mode: quiet, balanced, performance, eco.</span></div>
+    <div class="row rv"><span class="i mono">D</span><span class="t">Tray, CLI, MCP</span><span class="d">Hover for live temps. Script it with <code>nitro status</code>. Give an AI agent read access over MCP, writes only if you allow them.</span></div>
+  </div>
+  <div class="shots">
+    <figure class="a rv"><img loading="lazy" src="shots/overview-1280x1150-dark.png" alt="Overview"><figcaption class="mono"><span>Overview</span><span>Dark</span></figcaption></figure>
+    <figure class="b rv"><img loading="lazy" src="shots/fans-1280x800-dark.png" alt="Fans"><figcaption class="mono"><span>Fans</span><span>Curve editor</span></figcaption></figure>
+    <figure class="c rv"><img loading="lazy" src="shots/thermals-1280x800-dark.png" alt="Thermals"><figcaption class="mono"><span>Thermals</span><span>Against fixed limits</span></figcaption></figure>
+    <figure class="b rv"><img loading="lazy" src="shots/gpu-1280x800-dark.png" alt="GPU"><figcaption class="mono"><span>GPU</span><span>Sleep state</span></figcaption></figure>
+    <figure class="c rv"><img loading="lazy" src="shots/overview-1280x1150-light.png" alt="Overview, light theme"><figcaption class="mono"><span>Overview</span><span>Light</span></figcaption></figure>
+  </div>
+</div></section>
+
+<section id="how"><div class="wrap">
+  <div class="g"><div class="k mono rv"><b>03</b> / How</div>
+  <h2 class="rv">The UI only ever sent <em>a few packets</em> to a local service.</h2></div>
+  <div class="cols rv">
+    <div><p>NitroSense's interface talks to <b>AcerAgentService</b> over TCP on 127.0.0.1:46933. A packet is the word ACER, a little-endian id, and JSON. No encryption. Once that was clear, the whole product was a small client.</p><br><p>Fans at 0 RPM in Auto mode is not a UI bug. The embedded controller stops them at idle. Curve mode keeps the air moving.</p></div>
+    <div><p class="mono" style="color:var(--acc)">Tested on</p><p style="color:var(--fg);font-weight:600;font-size:24px;letter-spacing:-.02em">Nitro ANV15-51</p><br><p>The direct WMI backend (<code>--backend wmi</code>) has not run on real hardware yet. Be careful with it.</p></div>
+  </div>
+  <pre class="rv"><span class="c"># one exe, one core</span>
+$ nitro status
+GPU 40°C   SYS 38°C   CPU <span class="a">n/a</span>   fans 3949 / 3636 rpm   mode <span class="a">curve</span>
+$ nitro smart
+$ nitro mcp --allow-write   <span class="c"># for agents</span></pre>
+</div></section>
+
+<section id="get"><div class="wrap">
+  <div class="g"><div class="k mono rv"><b>04</b> / Get it</div>
+  <h2 class="rv">Download, run <em>install.ps1</em> as admin. <em>Undo any time.</em></h2></div>
+  <div class="cols rv"><div><p>The installer puts the exes in Program Files, points the NitroSense key at Nitro, and installs the signed PawnIO driver (pinned, hash-checked) for the CPU sensor. <code>uninstall.ps1</code> puts Acer's launcher back.</p></div>
+  <div><a class="btn p" href="https://github.com/a3ro-dev/new-nitrosense/releases/latest"><span>Releases</span><span>↓</span></a></div></div>
+</div></section>
+
+<footer><div class="wrap"><div class="huge rv">Nitro<i>.</i></div>
+<div class="f mono"><span>Made by a3ro-dev</span><span>Not affiliated with Acer</span><a href="https://github.com/a3ro-dev/new-nitrosense">GitHub ↗</a></div></div></footer>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+<script type="module">
+import * as THREE from "three";
+const $=s=>document.querySelector(s);
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(!e.isIntersecting)return;e.target.classList.add("in");e.target.querySelectorAll("[data-n]").forEach(c=>{const to=+c.dataset.n,t0=performance.now();(function f(t){const p=Math.min(1,(t-t0)/1400);c.textContent=Math.round(to*(1-Math.pow(1-p,4)));if(p<1)requestAnimationFrame(f)})(t0)});io.unobserve(e.target)}),{threshold:.15});
+document.querySelectorAll(".rv").forEach(e=>io.observe(e));
+const cv=$("#gl"),R=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});R.setPixelRatio(Math.min(devicePixelRatio,2));
+const S=new THREE.Scene(),C=new THREE.PerspectiveCamera(32,1,.1,50);C.position.set(0,0,9);
+S.fog=new THREE.Fog(0x080405,18,48);
+S.add(new THREE.HemisphereLight(0xff5a4a,0x200404,.9));const L=new THREE.DirectionalLight(0xffd0c8,3);L.position.set(-4,5,6);S.add(L);
+const P=new THREE.PointLight(0xff2a1a,140,30);P.position.set(2,0,3);S.add(P);
+const ink=new THREE.MeshStandardMaterial({color:0x1b1112,roughness:.3,metalness:.7,emissive:0x7a1410,emissiveIntensity:.8}),acc=new THREE.MeshStandardMaterial({color:0xff2a1f,emissive:0xff1208,emissiveIntensity:1.2,roughness:.4});
+/* the wallpaper's city of bars, above and below */
+const city=new THREE.Group();S.add(city);
+const bm=new THREE.MeshStandardMaterial({color:0x1a0d0d,roughness:.8,metalness:.1,emissive:0x1c0403}),bg=new THREE.BoxGeometry(1,1,1),eg=new THREE.EdgesGeometry(bg),em=new THREE.LineBasicMaterial({color:0xff2a1f,transparent:true,opacity:.55});
+let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+for(let i=0;i<130;i++){const top=i%2,h=.4+Math.pow(rnd(),2.2)*3.2,w=.25+rnd()*.7,x=(rnd()-.5)*52,z=-26+rnd()*20;
+ const g=new THREE.Group(),m=new THREE.Mesh(bg,bm);g.add(m,new THREE.LineSegments(eg,em));g.scale.set(w,h,w);g.position.set(x,top?4.6-h/2:-4.6+h/2,z);city.add(g)}
+const fan=new THREE.Group(),rotor=new THREE.Group();fan.add(rotor);S.add(fan);
+const hub=new THREE.Mesh(new THREE.CylinderGeometry(.62,.62,.5,48),acc);hub.rotation.x=Math.PI/2;rotor.add(hub);
+const cap=new THREE.Mesh(new THREE.CylinderGeometry(.2,.2,.62,32),ink);cap.rotation.x=Math.PI/2;rotor.add(cap);
+const N=9;
+for(let i=0;i<N;i++){
+  const sh=new THREE.Shape();sh.moveTo(0,0);sh.bezierCurveTo(.9,.15,2.1,.1,2.75,.85);sh.bezierCurveTo(2.2,1.65,1,1.45,.35,.55);sh.lineTo(0,0);
+  const b=new THREE.Mesh(new THREE.ExtrudeGeometry(sh,{depth:.08,bevelEnabled:true,bevelSize:.025,bevelThickness:.025,bevelSegments:2}),ink);
+  b.rotation.z=-.15;b.position.set(.3,-.55,0);
+  const tw=new THREE.Group();tw.add(b);tw.rotation.x=.42;
+  const a=new THREE.Group();a.add(tw);a.rotation.z=i/N*Math.PI*2;rotor.add(a);
+}
+fan.add(new THREE.Mesh(new THREE.TorusGeometry(3.45,.09,16,120),ink));
+fan.rotation.set(-.25,-.45,0);const FX=()=>C.aspect>1.1?3.6:0;
+function size(){const r=cv.getBoundingClientRect();R.setSize(r.width,r.height,false);C.aspect=r.width/r.height;C.position.z=r.width<600?20:17.5;C.updateProjectionMatrix()}
+new ResizeObserver(size).observe(cv);size();
+let last=0,vel=0,mx=0,my=0;
+addEventListener("pointermove",e=>{mx=e.clientX/innerWidth-.5;my=e.clientY/innerHeight-.5});
+const rm=matchMedia("(prefers-reduced-motion:reduce)").matches;
+function tick(){
+  const y=scrollY,dy=Math.abs(y-last);last=y;vel+=(dy*.0016-vel)*.08;
+  if(!rm)rotor.rotation.z-=.012+vel;
+  const p=Math.min(1,y/innerHeight);
+  fan.rotation.y+=((-.45+mx*.5+p*1.1)-fan.rotation.y)*.06;
+  fan.rotation.x+=((-.25+my*.4)-fan.rotation.x)*.06;
+  fan.position.set(FX(),.5+p*1.4,0);
+  fan.scale.setScalar(Math.max(.001,1-p));city.position.y=-p*1.2;city.rotation.y=mx*.05+y*.00018;P.intensity=140*(1-p*.7);
+  $("#bar").style.width=(y/Math.max(1,document.body.scrollHeight-innerHeight)*100)+"%";
+  R.render(S,C);requestAnimationFrame(tick);
+}
+tick();
+</script>
+</body>
+</html>

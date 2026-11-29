@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Acer Nitro "N" mark, path taken from NitroSense's home_headerlogo.svg -->
+  <defs>
+    <radialGradient id="bg" cx="0.5" cy="0.5" r="0.6">
+      <stop offset="0" stop-color="#3a0006"/>
+      <stop offset="1" stop-color="#0b0b0b"/>
+    </radialGradient>
+    <linearGradient id="n" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff4a4a"/>
+      <stop offset="0.55" stop-color="#e3001b"/>
+      <stop offset="1" stop-color="#8f000f"/>
+    </linearGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="2.2"/>
+    </filter>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="url(#bg)"/>
+  <g transform="translate(13.9 10) scale(1.4) translate(-3890.146 -5247.461)">
+    <path fill="#ff1a1a" opacity="0.7" filter="url(#glow)" d="M3909.149,5270.442l-5.459,9.02-.075-14.569-2.679-4.46-.113,8.966-3.628-3.521-.049-18.415,8.612,12.524,3.3-8.789Z"/>
+    <path fill="url(#n)" d="M3909.149,5270.442l-5.459,9.02-.075-14.569-2.679-4.46-.113,8.966-3.628-3.521-.049-18.415,8.612,12.524,3.3-8.789Z"/>
+  </g>
+</svg>
