@@ -32,3 +32,24 @@ func Hysteresis(current, target, band int) int {
 	}
 	return current
 }
+
+// Slew limits how far the fan percent moves per tick: up to up points rising, down points falling.
+// Fast up keeps the CPU safe; slow down stops the fans from surging and dropping with every load burst.
+func Slew(current, target, up, down int) int {
+	if current < 0 { // first tick: no previous speed to limit against
+		return target
+	}
+	return max(current-down, min(target, current+up))
+}
+
+// Smooth is an asymmetric moving average: it follows a rising temperature at rise and a falling one at fall
+// (fractions of the gap closed per tick), so heat is seen quickly but a cooling spike lets go slowly.
+func Smooth(prev, x, rise, fall float64) float64 {
+	if prev == 0 {
+		return x
+	}
+	if x > prev {
+		return prev + rise*(x-prev)
+	}
+	return prev + fall*(x-prev)
+}
