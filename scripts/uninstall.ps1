@@ -15,3 +15,7 @@ if (Test-Path "$dest\nitro.exe") { & "$dest\nitro.exe" fan auto }
 Set-Location $env:TEMP
 Remove-Item $dest -Recurse -Force
 Write-Host 'Uninstalled'
+if (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PawnIO' -ErrorAction SilentlyContinue) {
+    Write-Host 'PawnIO (the CPU sensor driver) was left installed because other tools may use it.'
+    Write-Host 'To remove it too: winget uninstall namazso.PawnIO   (or Settings > Apps > PawnIO)'
+}
