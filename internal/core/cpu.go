@@ -92,7 +92,7 @@ func (s *service) cpuSourceCheck(r reading) Check {
 	case !isAdmin():
 		return chk("thermals", "CPU temp source", warn, "not elevated, so PawnIO cannot be opened (%v); fan control ignores the EC's frozen CPU temperature and uses GPU/system sensors", err)
 	}
-	return chk("thermals", "CPU temp source", warn, "%v; install PawnIO (scripts\install.ps1 does) for the real CPU temperature. Until then fan control ignores the EC's frozen CPU temperature and uses GPU/system sensors", err)
+	return chk("thermals", "CPU temp source", warn, "%v; install PawnIO (scripts/install.ps1 does) for the real CPU temperature. Until then fan control ignores the EC's frozen CPU temperature and uses GPU/system sensors", err)
 }
 
 func (s *service) cpuActive() bool {
