@@ -34,7 +34,8 @@
         series: [{ label: "Charge or drain", get: (s) => s.rate_w, fmt: (v) => (v > 0 ? "+" : "") + N.f1(v) }],
       });
 
-      root.append(N.page("Power", N.rangeSeg()), h("div.grid", h("div.c4.stack", bat, draw), charts));
+      root.classList.add("fixed");
+      root.append(N.page("Power", N.rangeSeg()), h("div.grid.fill.r-pw", h("div.c4.stack", bat, draw), charts));
 
       function paint() {
         const b = S.bat, s = S.snap;

@@ -337,7 +337,8 @@
         series: [{ label: "CPU fan", get: (s) => s.cpu_fan_rpm }, { label: "GPU fan", get: (s) => s.gpu_fan_rpm }],
       });
 
-      root.append(N.page("Fans", N.rangeSeg()), h("div.grid", modeP, curveP, rpmP));
+      root.classList.add("fixed");
+      root.append(N.page("Fans", N.rangeSeg()), h("div.grid.fill.r-fa", modeP, curveP, rpmP));
 
       function paint() {
         const s = S.snap;
