@@ -78,34 +78,27 @@ footer .f{display:flex;justify-content:space-between;margin-top:32px;color:var(-
 }
 @media(prefers-reduced-motion:reduce){.rv{opacity:1;transform:none;transition:none}html{scroll-behavior:auto}}
 
-#stage{position:fixed;inset:0;z-index:0;overflow:hidden;background:#080405}
-#stage .l{position:absolute;inset:-4%;will-change:transform}
-#stage img{width:100%;height:100%;object-fit:cover;display:block;user-select:none}
-#stage .city.b{-webkit-mask-image:linear-gradient(to top,#000 24%,transparent 34%);mask-image:linear-gradient(to top,#000 24%,transparent 34%)}
-#stage .city.t{-webkit-mask-image:linear-gradient(to bottom,#000 20%,transparent 30%);mask-image:linear-gradient(to bottom,#000 20%,transparent 30%)}
-#glow{position:absolute;left:50%;top:39%;width:46vmax;height:46vmax;margin:-23vmax 0 0 -23vmax;background:radial-gradient(closest-side,rgba(255,40,24,.55),rgba(255,40,24,.12) 55%,transparent 75%);mix-blend-mode:screen;animation:pulse 3.6s ease-in-out infinite;will-change:transform,opacity}
-@keyframes pulse{0%,100%{opacity:.45;transform:scale(.92)}50%{opacity:1;transform:scale(1.06)}}
-#fx{position:absolute;inset:0;width:100%;height:100%}
-#shade{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 40%,transparent 30%,#080405 100%),#080405;opacity:0}
-#scan{position:absolute;inset:0;background:repeating-linear-gradient(to bottom,rgba(0,0,0,.18) 0 1px,transparent 1px 3px);mix-blend-mode:multiply;opacity:.5}
-@media(prefers-reduced-motion:reduce){#glow{animation:none}}
+#stage{position:fixed;inset:0;z-index:0;background:#080405 url(nitro-bg.jpg) center/cover}
+#gl{position:absolute;inset:0;width:100%;height:100%;display:block}
+.hint{position:fixed;left:var(--pad);bottom:16px;z-index:5;color:var(--mute);pointer-events:none;transition:opacity .6s}
+section,footer{background:rgba(8,4,5,.55);-webkit-backdrop-filter:blur(7px);backdrop-filter:blur(7px)}
+@media(max-width:860px){.hint{display:none}}
+.nl{height:.74em;width:.3em;display:inline-block;fill:currentColor;margin-right:.06em;overflow:visible;filter:drop-shadow(0 0 .1em rgba(255,42,31,.8))}
+nav .nl{filter:none;margin-right:.02em;width:.4em;height:.95em;vertical-align:-.1em}
+h1 .nl{fill:url(#ng)}
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><linearGradient id="ng" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".6" stop-color="#ff6a5a"/><stop offset="1" stop-color="#e3001b"/></linearGradient><symbol id="nlogo" viewBox="3897.146 5247.463 12.003 32"><path d="M3909.149,5270.442l-5.459,9.02-.075-14.569-2.679-4.46-.113,8.966-3.628-3.521-.049-18.415,8.612,12.524,3.3-8.789Z"/></symbol></svg>
 <div class="bar" id="bar"></div>
-<nav class="mono"><div class="wrap"><a href="#top">Nitro / v1.0</a><div class="r"><a href="#what">What</a><a href="#how">How</a><a href="#get">Get it</a><a href="https://github.com/a3ro-dev/new-nitrosense">GitHub ↗</a></div></div></nav>
+<nav class="mono"><div class="wrap"><a href="#top" aria-label="Nitro"><svg class="nl" role="img" aria-label="N"><use href="#nlogo" width="100%" height="100%"/></svg>itro / v1.0</a><div class="r"><a href="#what">What</a><a href="#how">How</a><a href="#get">Get it</a><a href="https://github.com/a3ro-dev/new-nitrosense">GitHub ↗</a></div></div></nav>
 
-<div id="stage" aria-hidden="true">
-  <div class="l" id="l0"><img src="nitro-bg.jpg" alt=""></div>
-  <div id="glow"></div>
-  <div class="l city b" id="l1"><img src="nitro-bg.jpg" alt=""></div>
-  <div class="l city t" id="l2"><img src="nitro-bg.jpg" alt=""></div>
-  <canvas id="fx"></canvas><div id="scan"></div><div id="shade"></div>
-</div>
+<div id="stage" aria-hidden="true"><canvas id="gl"></canvas></div>
+<div class="hint mono" id="hint">Drag the N &middot; click to pulse &middot; scroll to fly</div>
 <header class="hero" id="top">
   <div class="meta mono wrap"><span>Fan control for Acer Nitro</span><span>Windows / Go</span></div>
   <div class="wrap" style="width:100%;position:relative;z-index:2">
-    <h1>Nitro<i>.</i></h1>
+    <h1 aria-label="Nitro"><svg class="nl" role="img" aria-label="N"><use href="#nlogo" width="100%" height="100%"/></svg>itro<i>.</i></h1>
     <div class="g sub">
       <p class="lead">A 166&nbsp;MB Electron app, replaced by one small exe. Fans, temperatures, dGPU, and the real CPU temperature Acer never showed you.</p>
       <div class="cta">
@@ -165,44 +158,10 @@ $ nitro mcp --allow-write   <span class="c"># for agents</span></pre>
   <div><a class="btn p" href="https://github.com/a3ro-dev/new-nitrosense/releases/latest"><span>Releases</span><span>↓</span></a></div></div>
 </div></section>
 
-<footer><div class="wrap"><div class="huge rv">Nitro<i>.</i></div>
+<footer><div class="wrap"><div class="huge rv" aria-label="Nitro"><svg class="nl" role="img" aria-label="N"><use href="#nlogo" width="100%" height="100%"/></svg>itro<i>.</i></div>
 <div class="f mono"><span>Made by a3ro-dev</span><span>Not affiliated with Acer</span><a href="https://github.com/a3ro-dev/new-nitrosense">GitHub ↗</a></div></div></footer>
 
-<script>
-const $=s=>document.querySelector(s);
-const io=new IntersectionObserver(es=>es.forEach(e=>{if(!e.isIntersecting)return;e.target.classList.add("in");e.target.querySelectorAll("[data-n]").forEach(c=>{const to=+c.dataset.n,t0=performance.now();(function f(t){const p=Math.min(1,(t-t0)/1400);c.textContent=Math.round(to*(1-Math.pow(1-p,4)));if(p<1)requestAnimationFrame(f)})(t0)});io.unobserve(e.target)}),{threshold:.15});
-document.querySelectorAll(".rv").forEach(e=>io.observe(e));
-const rm=matchMedia("(prefers-reduced-motion:reduce)").matches;
-const l0=$("#l0"),l1=$("#l1"),l2=$("#l2"),sh=$("#shade"),glow=$("#glow"),cv=$("#fx"),x=cv.getContext("2d");
-let mx=0,my=0,cx=0,cy=0,W,H,dpr=1;
-addEventListener("pointermove",e=>{mx=e.clientX/innerWidth-.5;my=e.clientY/innerHeight-.5});
-function size(){dpr=Math.min(devicePixelRatio,2);W=cv.width=innerWidth*dpr;H=cv.height=innerHeight*dpr}
-addEventListener("resize",size);size();
-/* embers rising out of the city, and thin light streaks drifting like the wallpaper's lines */
-const em=Array.from({length:70},()=>({x:Math.random(),y:Math.random(),v:.02+Math.random()*.06,r:.6+Math.random()*1.8,a:Math.random()}));
-const st=Array.from({length:9},()=>({x:Math.random(),y:.15+Math.random()*.6,l:.1+Math.random()*.25,v:.004+Math.random()*.012,a:.15+Math.random()*.3,k:(Math.random()-.5)*.5}));
-let t0=performance.now();
-function tick(now){
-  const dt=Math.min(.05,(now-t0)/1000);t0=now;
-  const y=scrollY,p=Math.min(1,y/(innerHeight*1.15)),T=now/1000;
-  cx+=(mx-cx)*.05;cy+=(my-cy)*.05;
-  const br=rm?0:Math.sin(T*.35)*6;
-  l0.style.transform=`translate(${-cx*18}px,${-cy*12+br}px) scale(${1+p*1.1})`;
-  l0.style.transformOrigin="50% 40%";
-  l1.style.transform=`translate(${-cx*60}px,${-cy*30+p*220}px) scale(${1.03+p*.5})`;l1.style.transformOrigin="50% 100%";
-  l2.style.transform=`translate(${-cx*60}px,${-cy*30-p*220}px) scale(${1.03+p*.5})`;l2.style.transformOrigin="50% 0%";
-  glow.style.top=(39-p*0)+"%";
-  sh.style.opacity=(p*.9).toFixed(3);
-  $("#bar").style.width=(y/Math.max(1,document.body.scrollHeight-innerHeight)*100)+"%";
-  x.clearRect(0,0,W,H);
-  if(!rm){
-    x.globalCompositeOperation="lighter";
-    for(const s of st){s.x+=s.v*dt;if(s.x>1.2)s.x=-.3;const X=s.x*W,Y=s.y*H;const g=x.createLinearGradient(X,Y,X+s.l*W,Y+s.l*W*s.k);g.addColorStop(0,"rgba(255,42,31,0)");g.addColorStop(.5,`rgba(255,60,40,${s.a})`);g.addColorStop(1,"rgba(255,42,31,0)");x.strokeStyle=g;x.lineWidth=dpr;x.beginPath();x.moveTo(X,Y);x.lineTo(X+s.l*W,Y+s.l*W*s.k);x.stroke()}
-    for(const e of em){e.y-=e.v*dt;e.x+=Math.sin(T+e.a*9)*.01*dt;if(e.y<-.02){e.y=1.02;e.x=Math.random()}x.fillStyle=`rgba(255,${70+e.a*60|0},40,${.25+.5*e.a})`;x.beginPath();x.arc(e.x*W,e.y*H,e.r*dpr,0,7);x.fill()}
-  }
-  requestAnimationFrame(tick);
-}
-requestAnimationFrame(tick);
-</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module" src="scene.js"></script>
 </body>
 </html>

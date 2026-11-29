@@ -5,7 +5,7 @@
 # **FUCK YOU ACER**
 
 A small Go replacement for Acer NitroSense (166 MB Electron app) on Nitro laptops.
-One static `.exe`, no runtime. Download it from [Releases](../../releases/latest).
+One static `.exe`, no runtime. Download it from [Releases](../../releases/latest), or see the [website](https://a3ro-dev.github.io/new-nitrosense/).
 
 ![Overview](docs/preview/shots/overview-1280x1150-dark.png)
 
@@ -45,5 +45,9 @@ the real package/per-core temperature and package watts from the CPU's MSRs (rea
 `nitro status` shows CPU `n/a` and the fan curve follows the GPU/system sensors.
 
 How it works and why Auto shows 0 RPM: [docs/reverse-engineering.md](docs/reverse-engineering.md).
+
+**Needs:** Windows 10/11 with WebView2 (for the window), and, for the default backend, Acer's own `AcerAgentService`
+(it ships with NitroSense and Acer's driver package, so a fresh Windows install on a new SSD needs one of those
+first). The `wmi` backend removes that dependency in theory but has not been verified on hardware.
 
 Tested on: Nitro ANV15-51.
