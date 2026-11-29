@@ -1,7 +1,6 @@
 package core
 
 import (
-	"sync"
 	"time"
 
 	"github.com/a3ro-dev/new-nitrosense/internal/cpusensor"
