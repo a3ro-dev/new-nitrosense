@@ -23,9 +23,13 @@ jobs:
           go install github.com/tc-hib/go-winres@latest
           cd cmd/nitro && go-winres simply --arch amd64 --icon ../../assets/icon-256.png
           cd ../nitro-tray && go-winres simply --arch amd64 --icon ../../assets/icon-256.png
+          cd ../nitro-launch && go-winres simply --arch amd64 --icon ../../assets/icon-256.png
         shell: bash
       - run: go build -trimpath -ldflags "-s -w" -o dist/nitro.exe ./cmd/nitro
       - run: go build -trimpath -ldflags "-s -w -H windowsgui" -o dist/nitro-tray.exe ./cmd/nitro-tray
+      - run: go build -trimpath -ldflags "-s -w -H windowsgui" -o dist/nitro-launch.exe ./cmd/nitro-launch
+      - run: cp scripts/*.ps1 dist/
+        shell: bash
       - run: ls -l dist
         shell: bash
       - uses: actions/upload-artifact@v4
