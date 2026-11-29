@@ -22,6 +22,11 @@ const (
 type Snapshot struct {
 	Time          time.Time `json:"time"`
 	CPUTemp       float64   `json:"cpu_temp"`
+	// CPUTempValid is false when no real CPU sensor is readable: the ANV15-51 firmware reports a frozen
+	// 25°C everywhere (EC, ACPI zone), so UIs must not plot CPUTemp unless this is true.
+	CPUTempValid  bool      `json:"cpu_temp_valid"`
+	CPUCoreTemps  []float64 `json:"cpu_core_temps,omitempty"` // per core, from MSRs via PawnIO
+	CPUPowerW     float64   `json:"cpu_power_w"`              // package power (RAPL), 0 when unknown
 	GPUTemp       float64   `json:"gpu_temp"`
 	SysTemp       float64   `json:"sys_temp"`
 	CPUFanRPM     int       `json:"cpu_fan_rpm"`

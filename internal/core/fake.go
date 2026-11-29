@@ -17,7 +17,7 @@ func NewFake() *Fake { return &Fake{mode: FanCurve, opMode: "balanced", pct: 35}
 func (f *Fake) Snapshot() (Snapshot, error) {
 	t := float64(time.Now().UnixMilli()) / 4000
 	return Snapshot{
-		Time: time.Now(), CPUTemp: 55 + 12*math.Sin(t), GPUTemp: 48 + 8*math.Sin(t/2), SysTemp: 40,
+		Time: time.Now(), CPUTemp: 55 + 12*math.Sin(t), CPUTempValid: true, CPUPowerW: 18 + 10*math.Sin(t), GPUTemp: 48 + 8*math.Sin(t/2), SysTemp: 40,
 		CPUFanRPM: 3000 + int(800*math.Sin(t)), GPUFanRPM: 2800 + int(700*math.Sin(t)),
 		CPUUsage: 30 + 20*math.Sin(t), GPUUsage: 10, RAMUsage: 62,
 		FanMode: f.mode, FanPct: f.pct, OperatingMode: f.opMode,
