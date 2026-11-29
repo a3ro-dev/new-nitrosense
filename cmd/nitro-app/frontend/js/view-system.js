@@ -186,7 +186,13 @@
             h("div.hr"),
             row("Accent", "A tint of grey for highlights and sliders.", sw)),
           h("section.card", h("div.card-head", h("h2", "Startup")),
-            row("Start minimised", "Open to the taskbar instead of the window.", mini)),
+            row("Start minimised", "Open to the taskbar instead of the window.", mini),
+            h("div.hr"),
+            row("Quit Nitro", "Closing the window keeps your fan mode running. This stops it and hands the fans back to Auto.",
+              h("button.btn", { type: "button", onclick: async () => {
+                if (await N.confirm({ title: "Quit Nitro?", body: "The fans go back to Auto. The NitroSense key opens it again.", ok: "Quit" }))
+                  N.api.quit().catch((e) => N.err("Couldn't quit.", e));
+              } }, "Quit"))),
           h("section.card", h("div.card-head", h("h2", "About")),
             h("div.about", h("span.logo", N.logo()), h("div", h("div.set-t", "Nitro"), aboutTxt)))
         )
