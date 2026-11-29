@@ -2,8 +2,19 @@
 
 # new-nitrosense
 
+# **FUCK YOU ACER**
+
 A small Go replacement for Acer NitroSense (166 MB Electron app) on Nitro laptops.
-One static `.exe`, no runtime. Built on CI, see Releases / Actions artifacts.
+One static `.exe`, no runtime. Download it from [Releases](../../releases/latest).
+
+![Overview](docs/preview/shots/overview-1280x1150-dark.png)
+
+| | |
+|---|---|
+| ![Fans](docs/preview/shots/fans-1280x800-dark.png) | ![Thermals](docs/preview/shots/thermals-1280x800-dark.png) |
+| ![GPU](docs/preview/shots/gpu-1280x800-dark.png) | ![Power](docs/preview/shots/power-1280x800-dark.png) |
+
+Light theme and more sizes are in [docs/preview/shots](docs/preview/shots). The shots come from a recorded trace, see [docs/preview](docs/preview/README.md).
 
 ```
 nitro status                 temps, fan RPM, fan mode

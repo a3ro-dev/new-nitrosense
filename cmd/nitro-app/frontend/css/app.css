@@ -144,7 +144,6 @@ main:focus { outline: none; }
 .page { padding: 16px 28px 28px; max-width: 1760px; margin: 0 auto; min-height: 100%; display: flex; flex-direction: column; animation: in 0.18s var(--ease) both; }
 @media (min-height: 960px) { .page.fixed { height: 100%; } }
 .grid.fill { flex: 1; min-height: 0; }
-.grid.r-ov { grid-template-rows: auto minmax(250px, 1.7fr) minmax(200px, 1fr); }
 .grid.r-th { grid-template-rows: minmax(260px, 1.4fr) minmax(220px, 1fr); }
 .grid.r-fa { grid-template-rows: auto minmax(220px, 1fr); }
 .grid.r-pw { grid-template-rows: minmax(0, 1fr); }
@@ -192,6 +191,9 @@ main:focus { outline: none; }
 .ans .d { color: var(--fg2); font-size: 12.5px; }
 .ans .go { margin-top: 6px; align-self: flex-start; }
 @media (max-width: 760px) { .answers { grid-template-columns: 1fr; } .ans + .ans { border-left: 0; border-top: 1px solid var(--hair); } }
+
+.modes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 32px; }
+@media (max-width: 900px) { .modes { grid-template-columns: minmax(0, 1fr); } }
 
 /* vitals list */
 .vit { display: flex; flex-direction: column; flex: 1; justify-content: space-between; }

@@ -35,7 +35,7 @@
 
       const temps = h("section.panel.c8", { "aria-label": "Temperature" }, h("div.hd", h("h2", "Temperature")));
       const tChart = N.Chart(temps, {
-        height: 170, unit: "°C", domain: [20, 100], ticks: [20, 40, 60, 80, 100], fill: true,
+        height: 240, unit: "°C", domain: [20, 100], ticks: [20, 40, 60, 80, 100], fill: true,
         data: () => S.snaps, refs: [{ v: 80, label: "80 warm" }, { v: 90, label: "90 hot" }],
         series: [{ label: "GPU", get: (s) => s.gpu_temp }, { label: "System", na: "unavailable", get: (s) => (s.sys_temp_valid ? s.sys_temp : null) }, { label: "CPU", na: "unavailable", get: (s) => (s.cpu_temp_valid ? s.cpu_temp : null) }],
         fmt: (v) => N.int(v), empty: "No reading",
@@ -66,25 +66,21 @@
         row("Memory", (s) => s.ram_usage, N.int, "%", [0, 100], "snaps"));
       const vitals = h("section.panel.c4.full-md", { "aria-label": "Readings" }, h("div.hd", h("h2", "Readings"), h("div.grow"), h("span.sub", "last " + rangeLabel())), vit);
 
-      const fanP = h("section.panel.c4", h("div.hd", h("h2", "Fan speed")));
-      N.Chart(fanP, { height: 130, unit: "rpm", domain: [0, 8000], ticks: [0, 2000, 4000, 6000, 8000], data: () => S.snaps,
+      const fanP = h("section.panel.c6", h("div.hd", h("h2", "Fan speed")));
+      N.Chart(fanP, { height: 150, unit: "rpm", domain: [0, 8000], ticks: [0, 2000, 4000, 6000, 8000], data: () => S.snaps,
         series: [{ label: "CPU", get: (s) => s.cpu_fan_rpm }, { label: "GPU", get: (s) => s.gpu_fan_rpm }], fmt: (v) => N.int(v) });
-      const loadP = h("section.panel.c4", h("div.hd", h("h2", "Load")));
-      N.Chart(loadP, { height: 130, unit: "%", domain: [0, 100], ticks: [0, 25, 50, 75, 100], data: () => S.snaps,
+      const loadP = h("section.panel.c6", h("div.hd", h("h2", "Load")));
+      N.Chart(loadP, { height: 150, unit: "%", domain: [0, 100], ticks: [0, 25, 50, 75, 100], data: () => S.snaps,
         series: [{ label: "CPU", get: (s) => s.cpu_usage }, { label: "GPU", get: (s) => s.gpu_usage }, { label: "Memory", get: (s) => s.ram_usage }], fmt: (v) => N.int(v) });
 
       /* modes + recent */
       const fm = N.fanModeSeg(), om = N.opModeSeg();
       const evBox = h("div.events");
-      const modes = h("section.panel.c4.full-md", { "aria-label": "Modes" },
-        h("div.hd", h("h2", "Fan mode")), fm.el,
-        h("div.hd", { style: "margin-top:14px" }, h("h2", "Performance mode")), om.el,
-        h("div.rule"),
-        h("div.hd", h("h2", "Recent"), h("div.grow"), h("button.btn.ghost.sm", { type: "button", onclick: () => (location.hash = "activity") }, "All activity")),
-        evBox);
+      const modes = h("section.panel.c12.modes", { "aria-label": "Modes" },
+        h("div", h("div.hd", h("h2", "Fan mode")), fm.el, h("div.hd", { style: "margin-top:14px" }, h("h2", "Performance mode")), om.el),
+        h("div", h("div.hd", h("h2", "Recent"), h("div.grow"), h("button.btn.ghost.sm", { type: "button", onclick: () => (location.hash = "activity") }, "All activity")), evBox));
 
-      root.classList.add("fixed"); // rows share the window height instead of growing with their content
-      root.append(N.page("Overview", N.rangeSeg()), h("div.grid.fill.r-ov", answers, temps, vitals, fanP, loadP, modes));
+      root.append(N.page("Overview", N.rangeSeg()), h("div.grid", answers, temps, vitals, fanP, loadP, modes));
 
       function paint(what) {
         const s = S.snap;
