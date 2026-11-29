@@ -13,7 +13,7 @@ nitro fan custom CPU% [GPU%] fixed speed
 nitro curve                  software curve with a 25% floor
 ```
 
-`nitro-tray.exe` is the same thing as a system-tray app (no window, ~2 MB): hover for live
+`nitro-tray.exe` is the same thing as a system-tray app (no window, ~3 MB): hover for live
 temps and fan RPM, right-click for Auto / Max / Curve / Custom 30-50-70-100%. It starts in
 Curve mode, and Quit hands the fans back to EC Auto. Only run one copy at a time.
 
