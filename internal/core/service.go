@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/a3ro-dev/new-nitrosense/internal/ades"
+	"github.com/a3ro-dev/new-nitrosense/internal/cpusensor"
 	"github.com/a3ro-dev/new-nitrosense/internal/curve"
 )
 
