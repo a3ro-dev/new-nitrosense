@@ -49,6 +49,16 @@ func NewApp(svc core.Service, fake bool, path string) *App {
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 	a.applyTheme(a.cfg.Theme)
+	if !a.fake && a.cfg.FanMode != "" {
+		go func() { // put back the fan mode from last time (curve on first run)
+			a.mu.Lock() // every service call is serialised
+			err := a.svc.SetFanMode(a.cfg.FanMode, a.cfg.FanCPU, a.cfg.FanGPU)
+			a.mu.Unlock()
+			if err != nil {
+				log.Println("restore fan mode:", err)
+			}
+		}()
+	}
 	go a.poll()
 }
 
@@ -138,8 +148,19 @@ func (a *App) Snapshot() (core.Snapshot, error) {
 
 func (a *App) SetFanMode(mode string, cpuPct, gpuPct int) error {
 	a.mu.Lock()
-	defer a.mu.Unlock()
-	return a.svc.SetFanMode(mode, cpuPct, gpuPct)
+	err := a.svc.SetFanMode(mode, cpuPct, gpuPct)
+	a.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	a.hmu.Lock()
+	a.cfg.FanMode, a.cfg.FanCPU, a.cfg.FanGPU = mode, cpuPct, gpuPct
+	cfg := a.cfg
+	a.hmu.Unlock()
+	if err := saveSettings(a.path, cfg); err != nil {
+		log.Println("save fan mode:", err) // the mode is applied; only remembering it failed
+	}
+	return nil
 }
 
 func (a *App) OperatingModes() ([]string, error) {
@@ -209,12 +230,14 @@ func (a *App) GetSettings() Settings {
 }
 
 func (a *App) SaveSettings(s Settings) error {
+	a.hmu.Lock()
+	defer a.hmu.Unlock()
+	// The Settings screen may hold a stale copy of the fan fields; SetFanMode owns them.
+	s.FanMode, s.FanCPU, s.FanGPU = a.cfg.FanMode, a.cfg.FanCPU, a.cfg.FanGPU
 	if err := saveSettings(a.path, s); err != nil {
 		return err
 	}
-	a.hmu.Lock()
 	a.cfg = s
-	a.hmu.Unlock()
 	return nil
 }
 

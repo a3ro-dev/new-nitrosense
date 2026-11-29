@@ -27,7 +27,7 @@ func TestSettingsRoundTripAndFallback(t *testing.T) {
 	if got := loadSettings(p); got != defaultSettings() {
 		t.Fatalf("missing file should give defaults, got %+v", got)
 	}
-	want := Settings{Theme: "dark", Accent: "warm", StartMinimized: true}
+	want := Settings{Theme: "dark", Accent: "warm", StartMinimized: true, FanMode: "smart", FanCPU: 40, FanGPU: 60}
 	if err := saveSettings(p, want); err != nil {
 		t.Fatal(err)
 	}
@@ -36,6 +36,9 @@ func TestSettingsRoundTripAndFallback(t *testing.T) {
 	}
 	if err := saveSettings(p, Settings{Theme: "neon", Accent: "neutral"}); err == nil {
 		t.Fatal("invalid theme should be rejected")
+	}
+	if err := saveSettings(p, Settings{Theme: "dark", Accent: "neutral", FanMode: "turbo"}); err == nil {
+		t.Fatal("invalid fan mode should be rejected")
 	}
 }
 

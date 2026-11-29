@@ -5,6 +5,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+
+	"github.com/a3ro-dev/new-nitrosense/internal/core"
 )
 
 // Settings is what the Settings screen edits. Stored next to the other Nitro config.
@@ -12,9 +14,17 @@ type Settings struct {
 	Theme          string `json:"theme"`  // system, light, dark
 	Accent         string `json:"accent"` // neutral, cool, warm (all greys)
 	StartMinimized bool   `json:"start_minimized"`
+
+	// Last fan mode, re-applied at startup so the curve survives a reboot. Owned by SetFanMode, not the Settings screen.
+	FanMode string `json:"fan_mode"`
+	FanCPU  int    `json:"fan_cpu"`
+	FanGPU  int    `json:"fan_gpu"`
 }
 
-func defaultSettings() Settings { return Settings{Theme: "system", Accent: "neutral"} }
+// Curve by default: the EC's own auto mode stops the fans at idle.
+func defaultSettings() Settings {
+	return Settings{Theme: "system", Accent: "neutral", FanMode: core.FanCurve, FanCPU: 50, FanGPU: 50}
+}
 
 func settingsPath() string {
 	dir, err := os.UserConfigDir()
@@ -34,6 +44,14 @@ func (s Settings) validate() error {
 	case "neutral", "cool", "warm":
 	default:
 		return errors.New("unknown accent " + s.Accent)
+	}
+	switch s.FanMode {
+	case "", core.FanAuto, core.FanMax, core.FanCustom, core.FanCurve, core.FanSmart:
+	default:
+		return errors.New("unknown fan mode " + s.FanMode)
+	}
+	if s.FanCPU < 0 || s.FanCPU > 100 || s.FanGPU < 0 || s.FanGPU > 100 {
+		return errors.New("fan percent out of range")
 	}
 	return nil
 }
