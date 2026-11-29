@@ -1,204 +1,114 @@
-/* System (device info + copy), Diagnostics, Settings. */
+/* System: the device, the NitroSense switches this model answers, and the health checks. */
 (function () {
   const N = window.N, h = N.h;
+  const AREA = { fans: "Fans", thermals: "Thermals", battery: "Battery", storage: "Storage", gpu: "GPU", memory: "Memory", drivers: "Drivers", "acer-services": "Acer services" };
+  const ST = { ok: "OK", warn: "Warning", fail: "Failed", skip: "Skipped" };
+  let lastRun = null, lastList = null; // survive leaving the screen
 
-  /* ---------------- System ---------------- */
   N.views.system = {
-    title: "System",
-    sub: "This machine, as the firmware reports it.",
-    narrow: 760,
     mount(root) {
-      let info = null;
-      let dead = false;
-      const rows = [
-        ["model", "Model", true],
-        ["serial", "Serial number", true],
-        ["snid", "SNID", true],
-        ["bios", "BIOS", true],
-        ["cpu", "Processor"],
-        ["gpu", "Graphics"],
-        ["ram_mb", "Memory"],
-        ["os", "Windows"],
-      ];
+      let dead = false, info = null;
+
+      /* device */
+      const rows = [["model", "Model", 1], ["serial", "Serial number", 1], ["snid", "SNID", 1], ["bios", "BIOS", 1], ["cpu", "Processor"], ["gpu", "Graphics"], ["ram_mb", "Memory"], ["os", "Windows"]];
       const cells = {};
-      const list = h("div.kv", rows.map(([k, label, copy]) => {
-        const v = h("span.mono.v", h("span.sk", { style: "width:" + (120 + (k.length * 13) % 90) + "px" }));
-        const btn = copy ? h("button.ibtn", { type: "button", "aria-label": "Copy " + label.toLowerCase(), onclick: () => doCopy(k, label, btn) }, N.icon("copy", 15)) : h("span.ibtn.ph");
+      const val = (k) => (!info ? "" : k === "ram_mb" ? N.mb(info.ram_mb) : info[k] || "—");
+      const kv = h("div.kv", rows.map(([k, label, copy]) => {
+        const v = h("span.v", h("span.sk", { style: `width:${110 + ((k.length * 13) % 80)}px` }));
         cells[k] = v;
-        return h("div.kv-row", h("span.k", label), v, btn);
+        const btn = copy && h("button.ibtn", { type: "button", "aria-label": "Copy " + label.toLowerCase(), onclick: async () => {
+          if (await N.copy(String(info[k]))) N.toast(label + " copied", "ok", 1600);
+          else N.err("Couldn't copy to the clipboard.");
+        } }, N.icon("copy", 14));
+        return h("div.r", h("span.k", label), v, btn || h("span"));
       }));
-      const status = h("span.sr", { "aria-live": "polite" });
-      const all = h("button.btn", { type: "button", disabled: true, onclick: copyAll }, N.icon("copy", 15), "Copy all");
-
-      function val(k) {
-        if (!info) return "";
-        return k === "ram_mb" ? N.mb(info.ram_mb) : info[k] || "—";
-      }
-      async function doCopy(k, label, btn) {
-        const ok = await N.copy(String(info[k]));
-        if (!ok) return N.err("Couldn't copy to the clipboard.");
-        btn.classList.add("done");
-        btn.replaceChildren(N.icon("check", 15));
-        status.textContent = label + " copied";
-        N.toast(label + " copied", "ok", 1800);
-        setTimeout(() => { btn.classList.remove("done"); btn.replaceChildren(N.icon("copy", 15)); }, 1600);
-      }
-      async function copyAll() {
-        const txt = rows.map(([k, l]) => `${l}: ${val(k)}`).join("\n");
-        if (await N.copy(txt)) N.toast("Device details copied", "ok", 1800);
+      const copyAll = h("button.btn.sm", { type: "button", disabled: true, onclick: async () => {
+        if (await N.copy(rows.map(([k, l]) => `${l}: ${val(k)}`).join("\n"))) N.toast("Device details copied", "ok", 1600);
         else N.err("Couldn't copy to the clipboard.");
-      }
+      } }, N.icon("copy", 13), "Copy all");
+      const dev = h("section.panel.c5", h("div.hd", h("h2", "Device"), h("div.grow"), copyAll), kv);
 
-      root.append(h("div.sys", h("section.card", h("div.card-head", h("h2", "Device"), all), list), status));
+      /* switches */
+      const swBody = h("div", h("span.sk", { style: "width:100%;height:60px" }));
+      const sw = h("section.panel.c7", h("div.hd", h("h2", "NitroSense settings"), h("span.sub", "Only the ones this laptop answers")), swBody);
+
+      /* diagnostics */
+      const out = h("div");
+      const sum = h("div", { style: "display:flex;gap:8px;align-items:center;flex-wrap:wrap" });
+      const run = h("button.btn.sm", { type: "button", onclick: go }, N.icon("play", 12), "Run checks");
+      const diag = h("section.panel.c12", h("div.hd", h("h2", "Diagnostics"), sum, h("div.grow"), run), out);
+
+      root.append(N.page("System"), h("div.grid", dev, sw, diag));
+
       N.api.deviceInfo().then(
         (d) => {
           if (dead) return;
           info = d;
           rows.forEach(([k]) => (cells[k].textContent = val(k)));
-          all.disabled = false;
+          copyAll.disabled = false;
         },
         (e) => {
-          if (dead) return;
           rows.forEach(([k]) => (cells[k].textContent = "—"));
           N.err("Couldn't read the device info.", e);
         }
       );
-      return { destroy() { dead = true; } };
-    },
-  };
 
-  /* ---------------- Diagnostics ---------------- */
-  const AREA = { fans: "Fans", thermals: "Thermals", battery: "Battery", storage: "Storage", gpu: "GPU", memory: "Memory", drivers: "Drivers", "acer-services": "Acer services" };
-  const STATUS = { ok: "OK", warn: "Warning", fail: "Failed", skip: "Skipped" };
-  let lastRun = null, lastList = null; // survive leaving the screen
-
-  N.views.diagnostics = {
-    title: "Diagnostics",
-    sub: "Check fans, thermals, battery, drivers and services.",
-    mount(root) {
-      let dead = false;
-      let running = false;
-      const out = h("div.diag-out");
-      const sum = h("div.diag-sum");
-      const run = h("button.btn.primary", { type: "button", onclick: go }, N.icon("play", 14), "Run checks");
+      N.api.toggles().then(
+        (list) => {
+          if (dead) return;
+          if (!list || !list.length) return swBody.replaceChildren(h("p.empty", "This model answers none of them."));
+          swBody.replaceChildren(...list.map((t) => {
+            const s = N.switch(t.label, t.on, async (v) => {
+              s.set(v);
+              try {
+                await N.api.setToggle(t.id, v);
+              } catch (e) {
+                s.set(!v);
+                N.err(`Couldn't change ${t.label.toLowerCase()}.`, e);
+              }
+            });
+            return h("div.row", h("div.t", h("b", t.label), h("span", t.detail)), s);
+          }));
+        },
+        (e) => swBody.replaceChildren(h("p.empty", "Couldn't read them. " + (e.message || "")))
+      );
 
       function render(list) {
         const groups = new Map();
         list.forEach((c) => groups.set(c.area, [...(groups.get(c.area) || []), c]));
-        const n = { ok: 0, warn: 0, fail: 0, skip: 0 };
+        const n = {};
         list.forEach((c) => (n[c.status] = (n[c.status] || 0) + 1));
-        sum.replaceChildren(
-          ...["ok", "warn", "fail", "skip"].filter((k) => n[k]).map((k) => h("span.pill", h("span.dot." + k), `${n[k]} ${STATUS[k].toLowerCase()}`)),
-          h("span.sub", "Ran at " + new Date(lastRun).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }))
-        );
-        let i = 0;
-        out.replaceChildren(
-          ...[...groups].map(([area, cs]) =>
-            h("section.card.group", h("div.card-head", h("h2", AREA[area] || N.cap(area))),
-              ...cs.map((c) =>
-                h("div.check", { style: `--i:${i++}` }, h("span.dot." + c.status), h("div.c-main", h("div.c-name", c.name), h("div.sub", c.detail || "")), h("span.c-st." + c.status, STATUS[c.status] || c.status))
-              ))
-          )
-        );
-      }
-      function skeleton() {
-        sum.replaceChildren();
-        out.replaceChildren(
-          h("section.card.group", h("div.card-head", h("span.sk", { style: "width:70px;height:12px" })),
-            ...[0, 1, 2].map(() => h("div.check", h("span.dot"), h("div.c-main", h("span.sk", { style: "width:180px;height:14px" }), h("span.sk", { style: "width:260px;height:11px;margin-top:6px" })))))
-        );
+        sum.replaceChildren(...["ok", "warn", "fail", "skip"].filter((k) => n[k]).map((k) => h("span.chip", h("span.dot." + k, { style: "margin-right:6px" }), `${n[k]} ${ST[k].toLowerCase()}`)),
+          h("span.dim.small", "Ran at " + N.clock(lastRun)));
+        out.replaceChildren(h("div", { style: "display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:4px 32px" },
+          [...groups].map(([area, cs]) => h("div", { style: "margin-top:8px" }, h("div.vgrp", { style: "border:0" }, AREA[area] || N.cap(area)),
+            ...cs.map((c) => h("div.check", h("span.dot." + c.status), h("div", h("div", c.name), c.detail && h("div.d", c.detail)), h("span.s", ST[c.status] || c.status)))))));
       }
       async function go() {
-        if (running) return;
-        running = true;
         run.disabled = true;
-        run.replaceChildren(h("span.spin"), "Running…");
-        skeleton();
+        run.replaceChildren("Running…");
+        out.replaceChildren(h("span.sk", { style: "width:100%;height:80px" }));
         try {
-          const [list] = await Promise.all([N.api.diagnose(), new Promise((r) => setTimeout(r, N.reduced ? 0 : 450))]);
+          const list = (await N.api.diagnose()) || [];
           lastRun = Date.now();
-          lastList = list || [];
-          if (!dead) render(lastList);
-          const bad = (list || []).filter((c) => c.status === "fail").length;
-          const warn = (list || []).filter((c) => c.status === "warn").length;
-          N.toast(bad ? `${bad} check${bad > 1 ? "s" : ""} failed.` : warn ? `Done. ${warn} warning${warn > 1 ? "s" : ""}.` : "All checks passed.", bad ? "err" : "ok");
+          lastList = list;
+          if (!dead) render(list);
+          const bad = list.filter((c) => c.status === "fail").length, warn = list.filter((c) => c.status === "warn").length;
+          N.toast(bad ? `${bad} check${bad > 1 ? "s" : ""} failed.` : warn ? `Done, ${warn} warning${warn > 1 ? "s" : ""}.` : "All checks passed.", bad ? "err" : "ok");
         } catch (e) {
-          if (!dead) out.replaceChildren(empty());
+          if (!dead) out.replaceChildren(h("p.empty", "The checks didn't finish."));
           N.err("The checks didn't finish.", e);
         }
-        running = false;
         if (!dead) {
           run.disabled = false;
-          run.replaceChildren(N.icon("play", 14), "Run again");
+          run.replaceChildren(N.icon("play", 12), "Run again");
         }
       }
-      const empty = () => h("section.card.empty-card", h("p.empty", "No results yet. Run the checks to scan fans, thermals, battery, storage, drivers and services."));
-
-      root.append(h("div.diag", h("div.diag-bar", sum, run), out));
-      if (lastRun && lastList) {
+      if (lastList) {
         render(lastList);
-        run.replaceChildren(N.icon("play", 14), "Run again");
-      } else out.append(empty());
-      return { destroy() { dead = true; } };
-    },
-  };
-
-  /* ---------------- Settings ---------------- */
-  N.views.settings = {
-    title: "Settings",
-    sub: "Appearance and startup.",
-    narrow: 720,
-    mount(root) {
-      const cfg = N.settings;
-      const themeSeg = N.seg([{ value: "system", label: "System" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }], cfg.theme, (v) => change({ theme: v }), { label: "Theme" });
-      const swatches = ["neutral", "cool", "warm"].map((a) =>
-        h("button.swatch", { type: "button", role: "radio", "data-a": a, "aria-label": N.cap(a), title: N.cap(a), onclick: () => change({ accent: a }) }, h("i"))
-      );
-      const sw = h("div.swatches", { role: "radiogroup", "aria-label": "Accent" }, swatches);
-      const mini = h("button.switch", { type: "button", role: "switch", "aria-label": "Start minimised", onclick: () => change({ start_minimized: !cfg.start_minimized }) });
-
-      function paint() {
-        themeSeg.set(cfg.theme);
-        swatches.forEach((b) => b.setAttribute("aria-checked", b.dataset.a === cfg.accent));
-        mini.setAttribute("aria-checked", !!cfg.start_minimized);
-      }
-      async function change(p) {
-        const prev = { ...cfg };
-        Object.assign(cfg, p);
-        paint();
-        N.applyTheme();
-        try {
-          await N.api.saveSettings({ ...cfg });
-        } catch (e) {
-          Object.assign(cfg, prev);
-          paint();
-          N.applyTheme();
-          N.err("Couldn't save the settings.", e);
-        }
-      }
-      const aboutTxt = h("div.sub", N.about || "");
-      const offInfo = N.bus.on("info", () => (aboutTxt.textContent = N.about || ""));
-      const row = (title, desc, ctl) => h("div.set-row", h("div", h("div.set-t", title), h("div.sub", desc)), ctl);
-      root.append(
-        h("div.settings",
-          h("section.card", h("div.card-head", h("h2", "Appearance")),
-            row("Theme", "System follows Windows.", themeSeg.el),
-            h("div.hr"),
-            row("Accent", "A tint of grey for highlights and sliders.", sw)),
-          h("section.card", h("div.card-head", h("h2", "Startup")),
-            row("Start minimised", "Open to the taskbar instead of the window.", mini),
-            h("div.hr"),
-            row("Quit Nitro", "Closing the window keeps your fan mode running. This stops it and hands the fans back to Auto.",
-              h("button.btn", { type: "button", onclick: async () => {
-                if (await N.confirm({ title: "Quit Nitro?", body: "The fans go back to Auto. The NitroSense key opens it again.", ok: "Quit" }))
-                  N.api.quit().catch((e) => N.err("Couldn't quit.", e));
-              } }, "Quit"))),
-          h("section.card", h("div.card-head", h("h2", "About")),
-            h("div.about", h("span.logo", N.logo()), h("div", h("div.set-t", "Nitro"), aboutTxt)))
-        )
-      );
-      paint();
-      return { destroy: offInfo };
+        run.replaceChildren(N.icon("play", 12), "Run again");
+      } else out.append(h("p.empty", "Checks fans, thermals, battery, storage, drivers and the Acer services. Nothing runs until you press the button."));
+      return { destroy: () => (dead = true) };
     },
   };
 })();
