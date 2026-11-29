@@ -1,68 +1,52 @@
-/* Shell: top bar, dock, router, theme, boot. */
+/* Shell: title bar, sidebar, router, theme, boot. */
 (function () {
-  const N = window.N, h = N.h;
+  const N = window.N, h = N.h, S = N.store;
 
   const NAV = [
     ["overview", "Overview", "overview"],
+    ["thermals", "Thermals", "thermo"],
     ["fans", "Fans", "fans"],
-    ["performance", "Performance", "perf"],
     ["gpu", "GPU", "gpu"],
+    ["power", "Power", "power"],
     "sep",
+    ["activity", "Activity", "activity"],
     ["system", "System", "system"],
-    ["diagnostics", "Diagnostics", "diag"],
-    "sep",
     ["settings", "Settings", "settings"],
   ];
   const ORDER = NAV.filter((n) => n !== "sep").map((n) => n[0]);
-
   N.settings = { theme: "system", accent: "neutral", start_minimized: false };
 
   /* ---- theme ---- */
   const dark = window.matchMedia("(prefers-color-scheme: dark)");
   N.applyTheme = function () {
     const t = N.settings.theme === "system" ? (dark.matches ? "dark" : "light") : N.settings.theme;
-    const r = document.documentElement;
-    r.dataset.theme = t;
-    r.dataset.accent = N.settings.accent || "neutral";
+    document.documentElement.dataset.theme = t;
     N.readColors();
-    if (N.api && N.api.setTheme) N.api.setTheme(N.settings.theme).catch(() => {});
+    if (N.api.setTheme) N.api.setTheme(N.settings.theme).catch(() => {});
   };
   dark.addEventListener("change", () => N.settings.theme === "system" && N.applyTheme());
 
-  /* ---- dock ---- */
-  const dock = h("nav.dock", { "aria-label": "Sections" });
-  const tip = h("div.dock-tip", { "aria-hidden": "true" });
+  /* ---- shared page-header pieces ---- */
+  N.rangeSeg = function () {
+    const seg = N.seg([{ value: "60000", label: "1m" }, { value: "300000", label: "5m" }, { value: "1800000", label: "30m" }], String(S.range), (v) => {
+      S.setRange(+v);
+      seg.set(v);
+    }, { small: true, label: "Time range" });
+    seg.el.classList.add("range");
+    return seg.el;
+  };
+  /* A page = header row (title + right-hand controls) + body. */
+  N.page = (title, right) => h("header.ph-row", h("h1", title), h("div.grow"), right);
+
+  /* ---- sidebar ---- */
+  const side = h("nav.side", { "aria-label": "Sections" });
   const items = {};
   NAV.forEach((n) => {
-    if (n === "sep") return dock.append(h("span.sep"));
-    const b = h("button.item", { type: "button", "aria-label": n[1], "data-name": n[0], onclick: () => go(n[0]) }, N.icon(n[2], 21));
+    if (n === "sep") return side.append(h("div", { style: "height:10px" }));
+    const b = h("button.nav", { type: "button", title: n[1], "data-name": n[0], onclick: () => go(n[0]) }, N.icon(n[2], 17), h("span.lb", n[1]));
     items[n[0]] = b;
-    dock.append(b);
+    side.append(b);
   });
-  dock.append(tip);
-  const showTip = (b) => {
-    tip.textContent = b.getAttribute("aria-label");
-    const dr = dock.getBoundingClientRect(), br = b.getBoundingClientRect();
-    tip.style.left = br.left - dr.left + br.width / 2 + "px";
-    tip.classList.add("on");
-  };
-  dock.addEventListener("pointermove", (e) => {
-    if (N.reduced || e.pointerType === "touch") return;
-    Object.values(items).forEach((b) => {
-      const r = b.getBoundingClientRect();
-      const d = Math.abs(e.clientX - (r.left + r.width / 2));
-      b.style.setProperty("--s", (1 + 0.3 * Math.exp(-((d / 62) ** 2))).toFixed(3));
-    });
-    const hit = e.target.closest(".item");
-    if (hit) showTip(hit);
-    else tip.classList.remove("on");
-  });
-  dock.addEventListener("pointerleave", () => {
-    Object.values(items).forEach((b) => b.style.removeProperty("--s"));
-    tip.classList.remove("on");
-  });
-  dock.addEventListener("focusin", (e) => e.target.matches(".item:focus-visible") && showTip(e.target));
-  dock.addEventListener("focusout", () => tip.classList.remove("on"));
 
   /* ---- router ---- */
   let cur = null, curName = null;
@@ -70,77 +54,84 @@
   function go(name, instant) {
     if (!N.views[name] || name === curName) return;
     if (cur && cur.destroy) cur.destroy();
-    const v = N.views[name];
     curName = name;
     Object.entries(items).forEach(([k, b]) => (k === name ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")));
-    const page = h("div.page" + (instant || N.reduced ? ".instant" : ""), h("header.vh", h("h1", v.title), h("p", v.sub)));
-    if (v.narrow) page.style.maxWidth = v.narrow + "px";
-    const host = h("div.page-body");
-    page.append(host);
+    const page = h("div.page" + (instant || N.reduced ? ".instant" : ""));
     root().replaceChildren(page);
     root().scrollTop = 0;
     try {
-      cur = v.mount(host) || null;
+      cur = N.views[name].mount(page) || null;
     } catch (e) {
       cur = null;
       console.error(e);
-      host.append(h("p.empty", "This screen failed to load."));
+      page.append(h("p.empty", "This screen failed to load."));
       N.err("This screen failed to load.", e);
     }
-    document.title = v.title + " · Nitro";
+    document.title = N.cap(name) + " · Nitro";
     if (location.hash.slice(1) !== name) history.replaceState(null, "", "#" + name);
   }
   window.addEventListener("hashchange", () => go(location.hash.slice(1) || "overview"));
   window.addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
-    const i = "1234567".indexOf(e.key);
+    const i = "123456789".indexOf(e.key);
     if (i >= 0 && ORDER[i]) go(ORDER[i], true);
   });
 
-  /* ---- status chip ---- */
-  const chipDot = h("span.dot");
-  const chipTxt = h("span", "Connecting");
-  const demo = h("span.chip", { hidden: true }, "Demo data");
+  /* ---- title bar ---- */
+  const dot = h("span.dot.idle");
+  const stateTxt = h("span", "Connecting");
   const MODE = { auto: "Auto", max: "Max", custom: "Custom", curve: "Curve", smart: "Smart" };
-  function chip(s) {
-    if (!s) {
-      chipDot.className = "dot fail";
-      chipTxt.textContent = "No sensor data";
+  S.on(() => {
+    const s = S.snap;
+    if (S.status === "error" || !s) {
+      dot.className = "dot " + (S.status === "error" ? "crit" : "idle");
+      stateTxt.textContent = S.status === "error" ? "No sensor data" : "Connecting";
       return;
     }
-    chipDot.className = "dot live";
-    chipTxt.textContent = `${MODE[s.fan_mode] || N.cap(s.fan_mode)} fans · ${N.cap(s.operating_mode)}`;
-  }
+    dot.className = "dot ok";
+    stateTxt.textContent = `${MODE[s.fan_mode] || N.cap(s.fan_mode)} fans · ${N.cap(s.operating_mode)}`;
+  });
+  const wb = (cls, label, svg, fn) => h("button" + cls, { type: "button", "aria-label": label, onclick: () => fn().catch(() => {}), html: svg });
+  const bar = h("header.titlebar",
+    h("div.brand", N.logo(), h("span", "Nitro")),
+    h("div.tb-gap"),
+    h("span.pill", { "aria-live": "polite" }, dot, stateTxt),
+    h("div.winbtns",
+      wb("", "Minimise", '<svg width="10" height="10" viewBox="0 0 10 10"><path d="M0 5h10" stroke="currentColor"/></svg>', () => N.api.minimise()),
+      wb("", "Maximise", '<svg width="10" height="10" viewBox="0 0 10 10"><rect x=".5" y=".5" width="9" height="9" fill="none" stroke="currentColor"/></svg>', () => N.api.maximise()),
+      wb(".x", "Close to the background", '<svg width="10" height="10" viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10" stroke="currentColor"/></svg>', () => N.api.hide())));
+  bar.addEventListener("dblclick", (e) => e.target === bar && N.api.maximise().catch(() => {}));
 
   /* ---- boot ---- */
   async function boot() {
-    const bar = h("header.topbar", h("div.brand", N.logo(), h("span", "Nitro")), h("div.top-right", demo, h("span.pill", { "aria-live": "polite" }, chipDot, chipTxt)));
-    const app = N.$("#app");
-    app.append(bar, h("div.dock-wrap", dock));
+    N.$("#app").prepend(bar, side);
     N.applyTheme();
-    N.store.on(chip);
     go(location.hash.slice(1) || "overview", true);
-
     try {
       await N.ready();
     } catch (e) {
       N.err("Couldn't start.", e);
       return;
     }
-    document.documentElement.classList.add("native-ready");
     const [cfg, info] = await Promise.all([N.api.settings().catch(() => null), N.api.info().catch(() => null)]);
     if (cfg) Object.assign(N.settings, cfg);
-    N.applyTheme();
     if (info) {
-      demo.hidden = !info.fake;
-      N.about = `Version ${info.version || "dev"}${info.fake ? " · showing demo data" : ""}`;
-      N.bus.emit("info");
+      S.info = info;
       document.documentElement.classList.toggle("native", !info.browser);
     }
-    N.api.history().then((l) => N.store.backfill(l), () => {});
-    N.onEvent("snapshot", (s) => N.store.push(s));
-    N.onEvent("snapshot:error", (m) => N.store.fail(String(m || "")));
-    N.api.snapshot().then((s) => N.store.push(s), () => {});
+    N.applyTheme();
+    N.onEvent("snapshot", (s) => S.push(s));
+    N.onEvent("snapshot:error", (m) => S.fail(String(m || "")));
+    N.onEvent("gpu", (d) => d && S.pushGPU(d.sample, d.status));
+    N.onEvent("battery", (b) => S.pushBat(b));
+    N.onEvent("event", (e) => S.pushEvent(e));
+    N.api.history().then((l) => S.backfill(l), () => {});
+    N.api.gpuHistory().then((l) => S.backfillGPU(l), () => {});
+    N.api.batteryHistory().then((l) => S.backfillBat(l), () => {});
+    N.api.events().then((l) => S.setEvents(l), () => {});
+    N.api.gpu().then((g) => g && g.name && ((S.gpuStatus = g), S.subs.forEach((f) => f("gpu"))), () => {});
+    N.api.battery().then((b) => S.pushBat(b), () => {});
+    N.api.snapshot().then((s) => S.push(s), () => {});
   }
   document.addEventListener("DOMContentLoaded", boot);
 })();
