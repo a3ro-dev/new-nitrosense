@@ -6,7 +6,7 @@ $src  = $PSScriptRoot
 $dest = 'C:\Program Files\new-nitrosense'
 $acer = 'C:\Program Files\NitroSense\Prerequisites\NitroSenseLauncher.exe'
 
-Get-Process nitro-tray, nitro-app -ErrorAction SilentlyContinue | Stop-Process -Force
+Get-Process nitro-tray, nitro-app -ErrorAction SilentlyContinue | Stop-Process -Force -PassThru | Wait-Process -Timeout 15 -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $dest | Out-Null
 Get-ChildItem $src -Filter '*.exe' | Copy-Item -Destination $dest -Force
 Copy-Item "$src\uninstall.ps1" $dest -Force
