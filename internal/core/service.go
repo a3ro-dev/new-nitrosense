@@ -220,7 +220,16 @@ type ctlState struct {
 	pts   []curve.Point // own copy: curve.Pct sorts in place
 	smart *curve.Smart  // nil for plain curve
 	cur   int
+	cpu   float64 // smoothed CPU package temperature, 0 until the first real reading
 }
+
+// CPU package temps jump 20°C+ on short bursts; follow them with a ~10 s time constant (2 s ticks)
+// so a burst doesn't send the fans to 100%. And laptop CPUs are built to run ~10°C hotter than the
+// GPU/system sensors the shared curve was tuned for (TjMax 100°C), so the CPU counts 10°C cooler.
+const (
+	cpuSmoothing = 0.2
+	cpuOffset    = 10.0
+)
 
 // tick reads the EC, picks a percent from the hottest real sensor and writes it if it changed.
 func (s *service) tick(c *ctlState) error {
@@ -230,8 +239,12 @@ func (s *service) tick(c *ctlState) error {
 	}
 	// the EC's CPU temperature is stuck at 25°C on the ANV15-51: use it only if it is real (MSR sensor)
 	hot := max(r.GPUTemp, r.SysTemp)
-	if c := s.cpuNow(r); c.valid {
-		hot = max(hot, c.temp)
+	if cpu := s.cpuNow(r); cpu.valid {
+		if c.cpu == 0 {
+			c.cpu = cpu.temp
+		}
+		c.cpu += cpuSmoothing * (cpu.temp - c.cpu)
+		hot = max(hot, c.cpu-cpuOffset)
 	}
 	var target int
 	if c.smart != nil {
