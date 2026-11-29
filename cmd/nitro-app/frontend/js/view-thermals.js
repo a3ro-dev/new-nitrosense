@@ -32,7 +32,10 @@
           cpuBody.replaceChildren(
             h("div.big", { style: "color:var(--fg3)" }, "Unavailable"),
             h("p.lead", { style: "margin-top:8px" }, "Nitro reads the CPU through the PawnIO driver, which needs admin rights. The firmware's own value is stuck at 25 °C, so it isn't shown or used."),
-            h("p.dim.small", { style: "margin-top:8px" }, "Run Nitro elevated, or check System, then Diagnostics.")
+            h("p.dim.small", { style: "margin-top:8px" }, "Run Nitro elevated, or check System, then Diagnostics."),
+            h("div.rule"),
+            h("div.l.dim.small", "Load meanwhile"),
+            h("div.big", N.int(s.cpu_usage), h("small", " %"))
           );
           return;
         }

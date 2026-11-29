@@ -7,7 +7,7 @@
       let pendingMode = null;
 
       /* state */
-      const name = h("div", { style: "font-weight:600;font-size:15px;letter-spacing:-0.01em" }, h("span.sk", { style: "width:200px" }));
+      const name = h("div", { style: "font-weight:600;font-size:15px;letter-spacing:-0.01em" }, "Discrete GPU");
       const drv = h("div.dim.small");
       const pill = h("span.pill", h("span.dot.idle"), h("span", "—"));
       const cell = (label) => {

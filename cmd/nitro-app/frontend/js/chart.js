@@ -5,6 +5,7 @@
   const live = new Set();
   let timer = 0;
   function tick() {
+    if (document.hidden) return; // minimised or hidden to the tray: nothing to paint
     live.forEach((c) => (c.el.isConnected ? c.draw() : c.destroy()));
     if (!live.size) timer = clearInterval(timer);
   }
