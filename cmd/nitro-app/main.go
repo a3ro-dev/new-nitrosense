@@ -19,12 +19,12 @@ var assets embed.FS
 func main() {
 	fake := flag.Bool("fake", false, "use demo data instead of the hardware")
 	backend := flag.String("backend", "ades", "hardware backend: ades, or wmi (needs admin)")
+	background := flag.Bool("background", false, "start hidden; used at login so the fan mode runs without a window")
 	flag.Parse()
 
 	svc, err := newService(*fake, *backend)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "nitro-app:", err)
-		os.Exit(1)
+		fail(err) // windowed build: stderr goes nowhere, so show a dialog
 	}
 	app := NewApp(svc, *fake, settingsPath())
 
@@ -39,6 +39,14 @@ func main() {
 		MinWidth:         880,
 		MinHeight:        580,
 		WindowStartState: state,
+		StartHidden:      *background,
+		// Closing hides the window; the fan controller keeps running. Quit lives in Settings.
+		HideWindowOnClose: true,
+		// The NitroSense key launches us again; bring the running window forward instead.
+		SingleInstanceLock: &options.SingleInstanceLock{
+			UniqueId:               "6f1d3c2e-8a54-4f0b-9c7e-2b9e5d1a7c40",
+			OnSecondInstanceLaunch: app.onSecondInstance,
+		},
 		BackgroundColour: &options.RGBA{R: 0, G: 0, B: 0, A: 0},
 		AssetServer:      &assetserver.Options{Assets: assets},
 		OnStartup:        app.startup,
@@ -53,7 +61,12 @@ func main() {
 		},
 	})
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "nitro-app:", err)
-		os.Exit(1)
+		fail(err)
 	}
+}
+
+func fail(err error) {
+	fmt.Fprintln(os.Stderr, "nitro-app:", err)
+	errorBox("Nitro couldn't start", err.Error())
+	os.Exit(1)
 }

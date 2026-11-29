@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/a3ro-dev/new-nitrosense/internal/core"
+	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
@@ -57,6 +58,21 @@ func (a *App) shutdown(context.Context) {
 	defer a.mu.Unlock()
 	if err := a.svc.Close(); err != nil {
 		log.Println("close:", err)
+	}
+}
+
+// onSecondInstance runs when the NitroSense key (or a shortcut) starts us again.
+func (a *App) onSecondInstance(options.SecondInstanceData) {
+	if a.ctx != nil {
+		runtime.WindowUnminimise(a.ctx)
+		runtime.Show(a.ctx)
+	}
+}
+
+// Quit really exits (closing only hides). shutdown then hands the fans back to the EC if a controller ran.
+func (a *App) Quit() {
+	if a.ctx != nil {
+		runtime.Quit(a.ctx)
 	}
 }
 
