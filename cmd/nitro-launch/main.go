@@ -17,7 +17,12 @@ import (
 const InstallDir = `C:\Program Files\new-nitrosense`
 
 func main() {
-	// Prefer the full app once it ships; fall back to the tray.
+	// The app runs elevated; only an elevated second instance can reach its window, so go through the
+	// highest-privilege task install.ps1 registered. Falls through if the task is missing.
+	if hidden(exec.Command("schtasks", "/run", "/tn", "new-nitrosense-open")).Run() == nil {
+		return
+	}
+	// Older installs: start whatever is there directly.
 	for _, name := range []string{"nitro-app.exe", "nitro-tray.exe"} {
 		p := filepath.Join(InstallDir, name)
 		if _, err := os.Stat(p); err != nil {
@@ -33,9 +38,12 @@ func main() {
 	}
 }
 
-func running(image string) bool {
-	cmd := exec.Command("tasklist", "/FI", "IMAGENAME eq "+image, "/NH")
+func hidden(cmd *exec.Cmd) *exec.Cmd {
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000} // CREATE_NO_WINDOW
-	out, _ := cmd.Output()
+	return cmd
+}
+
+func running(image string) bool {
+	out, _ := hidden(exec.Command("tasklist", "/FI", "IMAGENAME eq "+image, "/NH")).Output()
 	return strings.Contains(strings.ToLower(string(out)), image)
 }
