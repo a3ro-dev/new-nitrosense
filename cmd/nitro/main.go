@@ -1,7 +1,8 @@
-// nitro: a tiny NitroSense replacement CLI.
+// nitro: a tiny NitroSense replacement CLI, on top of internal/core.
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/signal"
@@ -9,43 +10,65 @@ import (
 	"strings"
 	"time"
 
-	"github.com/a3ro-dev/new-nitrosense/internal/ades"
-	"github.com/a3ro-dev/new-nitrosense/internal/curve"
+	"github.com/a3ro-dev/new-nitrosense/internal/core"
+	"github.com/a3ro-dev/new-nitrosense/internal/mcpserver"
 )
 
 const usage = `usage: nitro [--backend wmi|ades] <command>   (default ades; wmi needs an elevated terminal)
-  nitro status                 temps, fan RPM, fan mode
+  nitro status                 temps, fan RPM, fan mode, operating mode
   nitro watch                  status every 2s
   nitro fan auto|max           EC modes (auto stops fans at idle)
   nitro fan custom CPU% [GPU%] fixed speed
-  nitro curve                  software curve with a 25% floor (Ctrl+C restores auto)`
+  nitro curve                  software curve with a 25% floor (Ctrl+C restores auto)
+  nitro smart                  curve + load feed-forward + temperature-trend pre-ramp
+  nitro mode [NAME]            show or set the operating mode (quiet, balanced, performance, eco)
+  nitro gpu                    dGPU status as JSON (does not wake a sleeping GPU)
+  nitro info                   device info as JSON
+  nitro diagnose               health checks
+  nitro mcp [--allow-write]    MCP server on stdio for AI agents (see docs/mcp.md)`
 
 func main() {
 	name, args := splitBackend(os.Args[1:])
-	c, err := newBackend(name)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "error:", err)
-		os.Exit(1)
-	}
 	if len(args) == 0 {
 		args = []string{"status"}
 	}
 	switch args[0] {
-	case "status":
-		err = status(c)
-	case "watch":
-		for err == nil {
-			err = status(c)
-			time.Sleep(2 * time.Second)
-		}
-	case "fan":
-		err = fan(c, args[1:])
-	case "curve":
-		err = runCurve(c)
+	case "status", "watch", "fan", "curve", "smart", "mode", "gpu", "info", "diagnose", "mcp":
 	default:
 		fmt.Println(usage)
 		os.Exit(2)
 	}
+	svc, err := core.New(name)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		os.Exit(1)
+	}
+	switch args[0] {
+	case "status":
+		err = status(svc)
+	case "watch":
+		for err == nil {
+			err = status(svc)
+			time.Sleep(2 * time.Second)
+		}
+	case "fan":
+		err = fan(svc, args[1:])
+	case "curve":
+		err = runController(svc, core.FanCurve)
+	case "smart":
+		err = runController(svc, core.FanSmart)
+	case "mode":
+		err = opMode(svc, args[1:])
+	case "gpu":
+		err = printJSON(svc.GPU())
+	case "info":
+		err = printJSON(svc.DeviceInfo())
+	case "diagnose":
+		err = diagnose(svc)
+	case "mcp":
+		err = mcpserver.Run(svc, len(args) > 1 && args[1] == "--allow-write")
+	}
+	svc.Close()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		os.Exit(1)
@@ -54,7 +77,7 @@ func main() {
 
 // splitBackend pulls --backend X / --backend=X out of args (anywhere) and defaults to ades.
 func splitBackend(in []string) (string, []string) {
-	name, out := "ades", []string{}
+	name, out := core.BackendADES, []string{}
 	for i := 0; i < len(in); i++ {
 		switch a := in[i]; {
 		case a == "--backend" && i+1 < len(in):
@@ -69,33 +92,28 @@ func splitBackend(in []string) (string, []string) {
 	return name, out
 }
 
-func status(c backend) error {
-	m, err := c.read()
+func status(s core.Service) error {
+	m, err := s.Snapshot()
 	if err != nil {
 		return err
 	}
-	fmt.Printf("%s  CPU %3.0f°C %5d rpm | GPU %3.0f°C %5d rpm | SYS %3.0f°C | mode %s\n",
-		time.Now().Format("15:04:05"), m.CPUTemp, m.CPUFanRPM, m.GPUTemp, m.GPUFanRPM, m.SysTemp, modeName(m.Mode))
+	mode := m.FanMode
+	if m.FanPct > 0 {
+		mode = fmt.Sprintf("%s %d%%", mode, m.FanPct)
+	}
+	fmt.Printf("%s  CPU %3.0f°C %5d rpm | GPU %3.0f°C %5d rpm | SYS %3.0f°C | fan %s | op %s\n",
+		m.Time.Format("15:04:05"), m.CPUTemp, m.CPUFanRPM, m.GPUTemp, m.GPUFanRPM, m.SysTemp, mode, m.OperatingMode)
 	return nil
 }
 
-func modeName(m ades.FanMode) string {
-	if m < 0 || m > 2 { // the wmi backend maps an unknown EC mode 0 to -1
-		return fmt.Sprintf("unknown(%d)", m)
-	}
-	return [...]string{"auto", "max", "custom"}[m]
-}
-
-func fan(c backend, a []string) error {
+func fan(s core.Service, a []string) error {
 	if len(a) == 0 {
 		return fmt.Errorf("fan needs auto|max|custom")
 	}
 	switch a[0] {
-	case "auto":
-		return c.setFans(ades.FanAuto, 50, 50)
-	case "max":
-		return c.setFans(ades.FanMax, 100, 100)
-	case "custom":
+	case core.FanAuto, core.FanMax:
+		return s.SetFanMode(a[0], 0, 0)
+	case core.FanCustom:
 		if len(a) < 2 {
 			return fmt.Errorf("fan custom needs CPU%%")
 		}
@@ -109,7 +127,7 @@ func fan(c backend, a []string) error {
 				return err
 			}
 		}
-		return c.setFans(ades.FanCustom, cpu, gpu)
+		return s.SetFanMode(core.FanCustom, cpu, gpu)
 	}
 	return fmt.Errorf("unknown fan mode %q", a[0])
 }
@@ -122,30 +140,57 @@ func pct(s string) (int, error) {
 	return n, nil
 }
 
-func runCurve(c backend) error {
+// runController starts curve or smart and prints a line every 2s until Ctrl+C; Close then restores EC auto.
+func runController(s core.Service, mode string) error {
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt)
-	defer c.setFans(ades.FanAuto, 50, 50) // hand control back to the EC on exit
-	cur := -1
+	if err := s.SetFanMode(mode, 0, 0); err != nil {
+		return err
+	}
 	for {
-		m, err := c.read()
-		if err != nil {
+		if err := status(s); err != nil {
 			return err
 		}
-		// CPU_TEMPERATURE from the service is stuck at 25 on the ANV15-51, so take the hottest sensor.
-		t := max(m.CPUTemp, m.GPUTemp, m.SysTemp)
-		if next := curve.Hysteresis(cur, curve.Pct(curve.Default, t), 5); next != cur {
-			if err := c.setFans(ades.FanCustom, next, next); err != nil {
-				return err
-			}
-			cur = next
-		}
-		fmt.Printf("%s  hottest %3.0f°C -> %3d%%  (CPU %d / GPU %d rpm)\n",
-			time.Now().Format("15:04:05"), t, cur, m.CPUFanRPM, m.GPUFanRPM)
 		select {
 		case <-stop:
-			return nil
+			return nil // main calls Close, which hands the fans back to the EC
 		case <-time.After(2 * time.Second):
 		}
 	}
+}
+
+func opMode(s core.Service, a []string) error {
+	modes, err := s.OperatingModes()
+	if err != nil {
+		return err
+	}
+	if len(a) == 0 {
+		m, err := s.Snapshot()
+		if err != nil {
+			return err
+		}
+		fmt.Printf("current: %s   supported: %s\n", m.OperatingMode, strings.Join(modes, ", "))
+		return nil
+	}
+	return s.SetOperatingMode(a[0])
+}
+
+func printJSON(v any, err error) error {
+	if err != nil {
+		return err
+	}
+	b, _ := json.MarshalIndent(v, "", "  ")
+	fmt.Println(string(b))
+	return nil
+}
+
+func diagnose(s core.Service) error {
+	cs, err := s.Diagnose()
+	if err != nil {
+		return err
+	}
+	for _, c := range cs {
+		fmt.Printf("%-5s %-14s %-22s %s\n", strings.ToUpper(c.Status), c.Area, c.Name, c.Detail)
+	}
+	return nil
 }
