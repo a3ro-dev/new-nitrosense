@@ -11,7 +11,13 @@ nitro watch                  status every 2s
 nitro fan auto|max           EC modes (auto stops fans at idle)
 nitro fan custom CPU% [GPU%] fixed speed
 nitro curve                  software curve with a 25% floor
+nitro smart                  curve + load feed-forward + temperature-trend pre-ramp
+nitro mode [NAME]            show/set operating mode (quiet, balanced, performance, eco)
+nitro gpu | info | diagnose  dGPU status, device info, health checks
+nitro mcp [--allow-write]    MCP server for AI agents, see docs/mcp.md
 ```
+
+All of it is `internal/core`, one `Service` API shared by the CLI, tray, GUI and MCP server.
 
 `nitro-tray.exe` is the same thing as a system-tray app (no window, ~3 MB): hover for live
 temps and fan RPM, right-click for Auto / Max / Curve / Custom 30-50-70-100%. It starts in

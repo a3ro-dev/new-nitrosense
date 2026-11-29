@@ -197,3 +197,60 @@ from Acer's binaries. Not implemented.
 Nothing here was run against the EC: no `Set*` call was made on the target machine while writing this, and
 `Get*` could not be exercised either because the shell was not elevated. The first run of `nitro --backend wmi status`
 from an Administrator terminal is the first live check of the read layouts.
+
+## Operating modes and GPU mode (ades)
+
+Source: the NitroSense Electron bundle (`dist/main/main.js`, `dist/widgets/main/main.*.js`), then confirmed with
+read-only calls on the ANV15-51 (no `SET_DEVICE_DATA` was sent).
+
+`OPERATING_MODE` enum in the bundle:
+
+| value | name | NitroSense label |
+|-------|------|------------------|
+| 0 | QUIET | Quiet |
+| 1 | DEFAULT | Balanced |
+| 4 | EXTREME | Performance |
+| 5 | TURBO | Turbo (the hardware button on models that have it) |
+| 6 | ECO | Battery saver, offered only on battery power (`batteryPowerNumList = [ECO, DEFAULT]`) |
+
+Which of these a model accepts comes from `SUPPORT_OPERATING_MODE_CAPABILITY` (packet 0). The ANV15-51 answers
+`[0, 1, 4, 6]`, so no Turbo. (`SUPPORT_OPERATING_MODE` returns the same as names: `QUIET, DEFAULT, EXTREME, ECO`.)
+
+```
+read   packet 20  {"Function":"OPERATING_MODE"}                              -> {"data":{"mode":4}}   (Extreme right now)
+write  packet 100 {"Function":"OPERATING_MODE","Parameter":{"mode":N}}       (from setDeviceData/__packReq in the bundle; not sent here)
+```
+
+`core.OperatingModes()` maps the supported values to `quiet, balanced, performance, (turbo), eco`.
+Windows power plans were not needed as a fallback: the service exposes the modes natively.
+
+GPU mode (the MUX / "Discrete GPU only" switch): `GPU_MODE` takes `{"mode":0}` for hybrid and non-zero for
+discrete-only (the UI's `DiscreteGPUonlyEnabled` is `gpuMode != 0`) and asks for a reboot. The ANV15-51 does
+**not** support it: `SUPPORT_GPU_MODE` and `SUPPORT_GPU_MODE_CAPABILITY` both return `[0]`, and `GET_UPDATED_DATA
+GPU_MODE` fails with `result: "1"`. `core.SetGPUMode` returns an error saying so; `GPUStatus.GPUMode` is `hybrid`
+(Optimus with no MUX).
+
+Other read-only probes on this machine: `ADAPTOR_STATUS` -> `{"status":1}` (AC plugged), `BATTERY_BOOST` -> `{"status":1}`,
+`AC_STATUS`, `OVERCLOCKING_MODE` and `TURBO_BUTTON_STATUS` -> `result: "3"` (unsupported here).
+
+## dGPU power state without waking it
+
+`nvidia-smi` wakes an Optimus dGPU from D3. Before every query `core.GPU()` reads the PnP device's
+`DEVPKEY_Device_PowerData` ({a45c254e-df1c-4efd-8020-67d146a850e0}, 32) through `CM_Get_DevNode_PropertyW`. It is a
+`CM_POWER_DATA`: `u32 size`, then `u32 PD_MostRecentPowerState` (`PowerDeviceD0 = 1` ... `PowerDeviceD3 = 4`). In D3 the
+status is built from PnP alone (`awake: false`, name from the devnode, driver cached) and `nvidia-smi` is never started.
+Checked on this machine: the dGPU reads D0 while Ollama has it busy.
+
+`nvidia-smi` facts for this GPU/driver (616.56): `power.limit` is `[N/A]` (use `enforced.power.limit`, 75 W; range 5-75 W),
+WDDM hides per-process VRAM (`[N/A]`), `--query-compute-apps` lists only compute clients, and `nvidia-smi pmon -c 1`
+also lists graphics (G) ones. Throttle reasons come from the `clocks_throttle_reasons.active` bitmask (same bits as
+`-q -d PERFORMANCE`: 0x1 idle, 0x2 app clocks, 0x4 SW power cap, 0x8 HW slowdown, 0x20 SW thermal, 0x40 HW thermal, 0x80 power brake).
+
+## Device identity
+
+Serial is `Win32_BIOS.SerialNumber` (22 characters). No SNID value exists in `HKLM\SOFTWARE\OEM\*`,
+`HKLM\SOFTWARE\Acer\*` or `Win32_SystemEnclosure` on this machine, so `DeviceInfo.SNID` is derived: characters 11-21 of the
+22-character serial (how Acer documents the SNID). Treat it as derived, not read from the firmware.
+
+Battery design capacity is not in `BatteryStaticData` here (WMI "Generic failure"); `powercfg /batteryreport /xml`
+has `DesignCapacity`, `FullChargeCapacity` and `CycleCount`.
