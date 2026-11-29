@@ -16,17 +16,6 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      # Wails is a new dependency: resolve it (go.sum comes from here until it is committed).
-      - run: |
-          go get github.com/wailsapp/wails/v2@latest
-          go mod tidy
-        shell: bash
-      - uses: actions/upload-artifact@v4
-        with:
-          name: gomod
-          path: |
-            go.mod
-            go.sum
       - run: go vet ./...
       - run: go test ./...
       # Explorer/taskbar icon for both exes (writes rsrc_windows_*.syso next to main.go)
