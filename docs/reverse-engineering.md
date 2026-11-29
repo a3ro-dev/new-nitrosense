@@ -65,10 +65,135 @@ with a software curve that never drops below 25%.
 Also: the service's `CPU_TEMPERATURE` is stuck at 25°C on this model, so
 anything driven by it is wrong. The curve uses the hottest sensor.
 
-## WMI (AcerGamingFunction), for dropping Acer's services
+## WMI encodings (AcerGamingFunction)
 
-Methods take/return packed `uint64`/`uint32` (`gmInput`/`gmOutput`):
-`GetGamingSysInfo`, `Set/GetGamingFanBehavior`, `Set/GetGamingFanSpeed`,
-`Set/GetGamingFanTable`, `Set/GetGamingProfile`, `Set/GetGamingMiscSetting`,
-`Set/GetGamingKBBacklight`, `Set/GetGamingRgbKb`, `Set/GetCPUOverclockingProfile`.
-Bit layouts: TODO, being pulled from `AcerHardwareService.exe`.
+Everything below was read from the disassembly of the DriverStore binaries
+(`predatorservice.inf_amd64_c634eb8e856fb962`, NitroSense 5.0.1473 era), analysed with
+capstone + pefile, no debugger and no calls to the EC. Addresses are image VAs (base `0x140000000`).
+
+- `AcerHardwareService.exe` sha256 `b8b7d609...74b0b4`: the WMI end of the pipe.
+- `AcerAgentService.exe` sha256 `46533208...959484`: the pipe client that actually builds `gmInput`.
+
+**The key finding:** `AcerHardwareService.exe` builds none of the fan/sensor bit layouts. Its pipe
+handlers (`wmi_set_gaming_fan_group_behavior` 0x14000cfa0, `..._fan_group_speed` 0x14000d2c0,
+`..._get_gaming_system_information` 0x14000b3f0, ...) read a raw `u64`/`u32` from the pipe message,
+log it (`"WMI SetGamingFanGroupBehaviorFunction input: 0x%I64X"`) and pass it straight to a WMI wrapper.
+The layouts live in `AcerAgentService.exe`, which is where they were traced.
+
+### Transport (proven)
+
+Every wrapper does: `ROOT\WMI` -> `SELECT * FROM AcerGamingFunction` -> first instance -> `ExecMethod`
+with one in-param `gmInput` and one out-param `gmOutput`. Types, from the VARIANT tags the wrappers build
+(0x13 = VT_UI4, 0x15 = VT_UI8):
+
+| method | wrapper | gmInput | gmOutput |
+|--------|---------|---------|----------|
+| GetGamingSysInfo | 0x140021910 | uint32 | uint64 |
+| SetGamingFanBehavior | 0x140021ad0 | uint64 | uint32 |
+| GetGamingFanBehavior | 0x140021c90 | uint32 | uint64 |
+| SetGamingFanSpeed | 0x140021e50 | uint64 | uint32 |
+| GetGamingFanSpeed | 0x140022010 | uint32 | uint64 |
+| SetGamingFanTable | 0x1400221d0 | uint64 | uint32 |
+| GetGamingFanTable | 0x14000d770 (inline) | uint32 | uint64 |
+| Set/GetGamingMiscSetting | 0x140022390 / 0x140022550 | u64 / u32 | u32 / u64 |
+| Set/GetGamingProfile | 0x140021330 / 0x1400214f0 | u64 / u32 | u32 / u64 |
+
+Not elevated, `Get-CimInstance root\WMI AcerGamingFunction` fails with "Access denied" (checked on this machine).
+
+### GetGamingSysInfo: sensors
+
+`AcerAgentService.exe` reads sensors in small thunks dispatched from the monitor builder at 0x1400252d0
+(the one that emits `CPU_TEMPERATURE`, `CPU_FANSPEED`, ...). Each thunk calls the pipe client 0x140018500
+with a constant. The result slot of each thunk is the stack slot later written to its JSON key, which is how
+sensor ids were mapped to names.
+
+```
+input  = 0x01 | sensor << 8        (thunk 0x14003cb90: mov ecx, 0x101 -> CPU_TEMPERATURE)
+output : bits 0-7   status, 0 = ok (every caller does test al,al / jne fail)
+         bits 8-23  reading, shr 8 + movzx ax   (degrees C or RPM, stored as plain integers)
+```
+
+| sensor | thunk | JSON key (stack slot) | meaning |
+|--------|-------|-----------------------|---------|
+| 0x01 | 0x14003cb90 | CPU_TEMPERATURE (+0x1e8) | CPU temp |
+| 0x02 | 0x14003cbf0 | CPU_FANSPEED (+0x1e4) | CPU fan RPM |
+| 0x03 | 0x14003cbc0 | SYS1_TEMPERATURE (+0x1e0) | system temp |
+| 0x02 | 0x14003cc20 | SYS1_FANSPEED (+0x1dc) | reuses the CPU fan sensor |
+| 0x06 | 0x14003cc80 idx 0 | GPU1_FANSPEED (+0x1d8) | GPU fan RPM (table `{6, 9}`) |
+| 0x09 | 0x14003cc80 idx 1 | GPU2_FANSPEED (+0x1d4) | second GPU fan (table entry; idx 1 caller not traced) |
+| 0x0A | 0x14003cd10 idx 0 | GPU1_TEMPERATURE (+0x1f0) | GPU temp (table `{0xA, 0xB}`) |
+| 0x0B | 0x14003cd10 idx 1 | (GPU2 temp) | second GPU |
+| 0x08 | 0x14003cc50 | slot +0x260 | SYS2 fan, name inferred |
+
+Correction to the Linux `acer-wmi` cross-check: the low byte (command) is `0x01` for a sensor read, not `0x02`.
+The rest (sensor ids 1/2/6/0x0A, value `(out >> 8) & 0xFFFF`) matches Linux.
+
+Other command bytes seen: input `0x00` (0x14003c9b0, 0x140013700) returns a capability bitmask at
+`(out >> 24) & 0xFFFF` (0x14003b0e0 turns it into fan counts: bit 1 CPU fan, bits 5 and 8 GPU fans,
+bits 3 and 7 system fans; bit n-1 lines up with sensor id n). Input `0x02` (0x14003c800, 0x140016340)
+reads battery boost: `(out & 0xFF) == 0 && (out >> 40) & 0xFF == 1`.
+
+### SetGamingFanBehavior / GetGamingFanBehavior
+
+Auto and max are built at 0x14002b92a..0x14002b9c1 (JSON `FAN_CONTROL` mode != 2); custom at 0x14003d2f6..0x14003d3ef
+(`fan_custom_auto` per fan decides auto vs custom). The same loop shape in both:
+
+```
+select (bits 0-15):  CPU = 0x1, GPU1 = 0x8, GPU2 = 0x10      (1 << (3+i) for GPU i)
+mode   (bits 16+):   2-bit field per fan: CPU at <<16, GPU i at <<(22 + 2i)
+                     1 = auto, 2 = max, 3 = custom
+SetGamingFanBehavior input = modes << 16 | select
+```
+
+(`shl rbx, 0x10; or rbx, rdi` at 0x14002b9b7 / 0x14003d382 / 0x14003d3e5.) JSON mode 0 / 1 becomes EC mode `mode + 1`
+(`lea rbx,[r12+1]` at 0x14002b975). For custom, auto-flagged and custom-flagged fans are sent as two separate calls.
+Output (u32): low byte 0 = ok (`test al,al; je` at 0x14003d393).
+
+Examples for CPU + GPU1: auto `0x410009`, max `0x820009`, custom `0xC30009`.
+
+Read side (0x14003b590): input is just the select mask (CPU 0x1, then `bts rcx, 3+i` per GPU), output u64:
+
+```
+CPU   mode = (out >> 8) & 3           (and eax,0x300 / cmp 0x300 -> custom, 0x100 -> auto)
+GPU i mode = (out >> (14 + 2i)) & 3   (lea ecx,[rsi*2+0xe]; shr rax,cl; and eax,3 at 0x14003bcd9)
+low byte   = status
+```
+
+### SetGamingFanSpeed / GetGamingFanSpeed
+
+```
+Set input = fan | percent << 8   CPU fan = 1 (0x14003d44b: shl rcx,8; or rcx,1), GPU i = 4 + i (lea eax,[rbx+4], 0x14003d4c6)
+Get input = fan                  CPU = 1 (0x14003b8fa), GPU i = 4 + i (lea ecx,[rsi+4], 0x14003beb4)
+Get output: byte 0 status (test bl,bl), percent = (out >> 8) & 0xFF   (shr rbx,8; movzx eax,bl at 0x14003b920)
+Set output (u32): low byte 0 = ok
+```
+
+Acer sends behavior first, then the speed for each fan whose mode is custom (0x14003d43f onward).
+
+### Fan table
+
+`Set/GetGamingFanTable` exist as pipe commands and WMI wrappers (0x1400221d0, 0x14000d770) with the types in the
+table above, but nothing in `AcerAgentService.exe` or `AcerCentralService.exe` ever sends those pipe commands, and
+the handlers pass the value through untouched. NitroSense never uses the fan table, so the format cannot be proven
+from Acer's binaries. Not implemented.
+
+### Confidence
+
+| item | confidence | basis |
+|------|-----------|-------|
+| WMI path, class, `gmInput`/`gmOutput`, VT types of each method | high | wrapper disassembly |
+| GetGamingSysInfo input `0x01 \| sensor<<8`, status byte, value `(out>>8)&0xFFFF` | high | 7 thunks, constants and shifts read directly |
+| sensor 1 CPU temp, 2 CPU fan, 3 sys temp, 6 GPU fan, 0x0A GPU temp | high | slot -> JSON key mapping; matches Linux |
+| sensors 9 / 0x0B (GPU2), 8 (SYS2) | medium | table entries and fan-count bits, second-index caller not traced |
+| capability (input 0) and battery boost (input 2) layouts | medium | consumers traced, names inferred |
+| SetGamingFanBehavior select bits and 2-bit modes at 16 / 22, modes 1/2/3 | high | three build sites, matches Linux |
+| GetGamingFanBehavior output fields at bits 8 and 14 | high | decode sites 0x14003b791, 0x14003bcd9; GPU2 at bit 16 follows the loop |
+| SetGamingFanSpeed `fan \| pct<<8`, CPU 1, GPU 4 | high | 0x14003d44b, 0x14003d4c6 |
+| GetGamingFanSpeed input = fan id, percent at bits 8-15 | high | 0x14003b8fd, 0x14003b920 |
+| Set* output low byte 0 = success | medium | caller treats a zero low byte as ok; error code meanings unknown |
+| SetGamingFanSpeed range 0-100 | low | Acer passes the JSON value unclamped; the EC's real limits are untested |
+| Fan table | none | never used by Acer |
+
+Nothing here was run against the EC: no `Set*` call was made on the target machine while writing this, and
+`Get*` could not be exercised either because the shell was not elevated. The first run of `nitro --backend wmi status`
+from an Administrator terminal is the first live check of the read layouts.

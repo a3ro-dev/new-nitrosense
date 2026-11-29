@@ -17,9 +17,10 @@ nitro curve                  software curve with a 25% floor
 temps and fan RPM, right-click for Auto / Max / Curve / Custom 30-50-70-100%. It starts in
 Curve mode, and Quit hands the fans back to EC Auto. Only run one copy at a time.
 
-Right now it talks to Acer's own `AcerAgentService` (the same local TCP channel
-NitroSense uses), so it needs no admin rights. A direct-WMI backend that drops
-Acer's services entirely is in progress.
+By default it talks to Acer's own `AcerAgentService` (the same local TCP channel
+NitroSense uses), so it needs no admin rights. `nitro --backend wmi status` (also `fan`,
+`curve`) skips Acer's services and calls the EC's WMI interface directly; that needs an
+elevated terminal and has not been run on real hardware yet.
 
 How it works and why Auto shows 0 RPM: [docs/reverse-engineering.md](docs/reverse-engineering.md).
 
