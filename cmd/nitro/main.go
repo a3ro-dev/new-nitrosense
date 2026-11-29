@@ -101,8 +101,15 @@ func status(s core.Service) error {
 	if m.FanPct > 0 {
 		mode = fmt.Sprintf("%s %d%%", mode, m.FanPct)
 	}
-	fmt.Printf("%s  CPU %3.0f°C %5d rpm | GPU %3.0f°C %5d rpm | SYS %3.0f°C | fan %s | op %s\n",
-		m.Time.Format("15:04:05"), m.CPUTemp, m.CPUFanRPM, m.GPUTemp, m.GPUFanRPM, m.SysTemp, mode, m.OperatingMode)
+	cpu := " n/a " // the EC's CPU temperature is a frozen 25°C on this model; only show a real one
+	if m.CPUTempValid {
+		cpu = fmt.Sprintf("%3.0f°C", m.CPUTemp)
+		if m.CPUPowerW > 0 {
+			cpu += fmt.Sprintf(" %.1f W", m.CPUPowerW)
+		}
+	}
+	fmt.Printf("%s  CPU %s %5d rpm | GPU %3.0f°C %5d rpm | SYS %3.0f°C | fan %s | op %s\n",
+		m.Time.Format("15:04:05"), cpu, m.CPUFanRPM, m.GPUTemp, m.GPUFanRPM, m.SysTemp, mode, m.OperatingMode)
 	return nil
 }
 
