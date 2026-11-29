@@ -1,126 +1,125 @@
-/* Overview: the core visual, four live charts, three usage sparklines. */
+/* Overview: is anything hot, are the fans doing their job, what draws power. Plus the two mode switches. */
 (function () {
-  const N = window.N, h = N.h;
+  const N = window.N, h = N.h, S = N.store;
 
-  const MODE_NAME = { auto: "Auto", max: "Max", custom: "Custom", curve: "Curve", smart: "Smart" };
-  const MODE_NOTE = {
-    auto: "The EC is in charge.",
-    max: "Both fans at full speed.",
-    custom: "Fixed speed you set.",
-    curve: "Speed follows temperature.",
-    smart: "Adapts to load and heat.",
+  const heat = (s) => {
+    const [name, v] = S.hottest(s);
+    const state = v >= 90 ? "crit" : v >= 80 ? "warn" : "ok";
+    const a = v >= 90 ? "Too hot" : v >= 80 ? "Running hot" : v >= 65 ? "Warm" : "Cool";
+    const cpu = s.cpu_temp_valid ? "" : " The CPU has no sensor reading.";
+    return { state, a, d: `Hottest is ${name} at ${N.int(v)} °C, ${N.int(100 - v)} °C under the limit.${cpu}` };
+  };
+  const fans = (s) => {
+    const rpm = (s.cpu_fan_rpm || 0) + (s.gpu_fan_rpm || 0);
+    if (rpm > 0) return { state: "ok", a: "Spinning", d: `CPU ${N.int(s.cpu_fan_rpm)} rpm, GPU ${N.int(s.gpu_fan_rpm)} rpm.` };
+    const [name, v] = S.hottest(s);
+    if (v >= 70) return { state: "crit", a: "Stopped while warm", d: `Both fans are at 0 rpm and ${name} is at ${N.int(v)} °C.`, act: s.fan_mode !== "curve" && ["curve", "Use Curve"] };
+    if (s.fan_mode === "auto") return { state: "ok", a: "Stopped at idle", d: "Auto mode lets the fans stop when it's cool. Curve keeps air moving.", act: ["curve", "Use Curve"] };
+    return { state: "warn", a: "Stopped", d: `${N.cap(s.fan_mode)} mode but both fans read 0 rpm.` };
+  };
+  const power = (s) => {
+    const g = S.gpu[S.gpu.length - 1], awake = g && g.awake, b = S.bat;
+    const cpu = s.cpu_temp_valid && s.cpu_power_w > 0 ? `CPU ${N.f1(s.cpu_power_w)} W` : `CPU ${N.int(s.cpu_usage)}% busy`;
+    const gpu = g ? (awake ? `dGPU ${N.f1(g.power_w)} W` : "dGPU asleep") : "dGPU unknown";
+    if (b && b.present && !b.ac_online && b.rate_w < 0) return { state: "ok", a: `${N.f1(-b.rate_w)} W from the battery`, d: `${gpu}, ${cpu}.` };
+    const src = b && b.present ? (b.ac_online ? `On AC, battery ${N.int(b.percent)}%.` : `On battery, ${N.int(b.percent)}%.`) : "";
+    return { state: "ok", a: awake ? `dGPU, ${N.f1(g.power_w)} W` : s.cpu_usage >= 50 ? `CPU, ${N.int(s.cpu_usage)}% busy` : "Idle", d: `${gpu}, ${cpu}. ${src}`.trim() };
   };
 
   N.views.overview = {
-    title: "Overview",
-    sub: "Live readings from the last 5 minutes.",
     mount(root) {
-      const S = N.store;
-      const charts = [];
-      const updaters = [];
+      const cells = ["Anything hot?", "Fans doing their job?", "What's drawing power?"].map((q) => ({
+        dot: h("span.dot.idle"), a: h("div.a", h("span.sk", { style: "width:90px" })), d: h("div.d"), act: h("div.go"), q,
+      }));
+      const answers = h("section.panel.answers.c12", { "aria-label": "Summary" }, cells.map((c) => h("div.ans", h("div.q", c.dot, c.q), c.a, c.d, c.act)));
 
-      /* --- core card --- */
-      const stage = h("div.core-stage");
-      const core = N.CoreVisual(stage);
-      const rpm = h("span.val.num.big", "—");
-      const modeName = h("span.core-mode", "—");
-      const modeNote = h("span.sub", "");
-      const gpuRpm = h("span.num", "—");
-      const pct = h("span.num", "—");
-      const coreCard = h(
-        "section.card.core",
-        { "aria-label": "Cooling" },
-        h("div.card-head", h("h2", "Cooling"), h("span.pill", h("span.dot.live"), modeName)),
-        stage,
-        h("div.core-read", h("div", h("div", rpm, h("span.unit", "rpm")), h("div.sub", "CPU fan")), h("div.right", h("div.num.sm", gpuRpm, h("span.unit", "rpm")), h("div.sub", "GPU fan"))),
-        h("div.sub.core-note", modeNote)
-      );
-      updaters.push((s) => {
-        core.update(s);
-        N.num(rpm, s.cpu_fan_rpm, N.int);
-        N.num(gpuRpm, s.gpu_fan_rpm, N.int);
-        modeName.textContent = MODE_NAME[s.fan_mode] || N.cap(s.fan_mode);
-        const idle = s.fan_mode === "auto" && s.cpu_fan_rpm === 0 && s.gpu_fan_rpm === 0;
-        modeNote.textContent = idle ? "Fans are off at idle. That's normal in Auto." : (MODE_NOTE[s.fan_mode] || "") + (s.fan_pct ? ` Commanded ${s.fan_pct}%.` : "");
+      const temps = h("section.panel.c8", { "aria-label": "Temperature" }, h("div.hd", h("h2", "Temperature")));
+      const tChart = N.Chart(temps, {
+        height: 170, unit: "°C", domain: [20, 100], ticks: [20, 40, 60, 80, 100], fill: true,
+        data: () => S.snaps, refs: [{ v: 80, label: "80 warm" }, { v: 90, label: "90 hot" }],
+        series: [{ label: "GPU", get: (s) => s.gpu_temp }, { label: "System", get: (s) => s.sys_temp }, { label: "CPU", na: "unavailable", get: (s) => (s.cpu_temp_valid ? s.cpu_temp : null) }],
+        fmt: (v) => N.int(v), empty: "No reading",
       });
 
-      /* --- metric cards --- */
-      function metric(label, keys, opt) {
-        const val = h("span.val.num", "—");
-        const unit = h("span.unit", opt.unit || "");
-        const foot = ["min", "avg", "max"].map((n) => h("span", h("span.sub", n + " "), h("span.num.fv", "—")));
-        const host = h("div.plot");
-        const legend = opt.legend ? h("div.legend", opt.legend.map((l) => h("span", h("i" + (l.tone === "b" ? ".b" : "")), l.label))) : null;
-        const card = h(
-          "section.card.metric",
-          { "aria-label": label },
-          h("div.card-head", h("h2", label), legend),
-          h("div.m-val", val, unit),
-          host,
-          h("div.m-foot", foot)
-        );
-        charts.push(
-          N.Chart(host, {
-            series: keys.map((k, i) => ({ get: () => S.h[k], tone: i ? "b" : "a", label: opt.legend ? opt.legend[i].label : "" })),
-            minSpan: opt.minSpan,
-            fmt: opt.fmt,
-            fixed: opt.fixed,
-            floor0: opt.floor0,
-          })
-        );
-        updaters.push((s) => {
-          N.num(val, opt.read(s), opt.show);
-          const st = S.stats(keys[0]);
-          if (st) [st.min, st.avg, st.max].forEach((v, i) => (foot[i].lastChild.textContent = opt.show(v)));
-        });
-        return card;
-      }
-      const deg = (v) => N.f1(v);
-      const charts4 = h(
-        "div.grid.two",
-        metric("CPU temperature", ["cpu"], { unit: "°C", minSpan: 12, fmt: (v) => N.f1(v) + " °C", show: deg, read: (s) => s.cpu_temp }),
-        metric("GPU temperature", ["gpu"], { unit: "°C", minSpan: 12, fmt: (v) => N.f1(v) + " °C", show: deg, read: (s) => s.gpu_temp }),
-        metric("System temperature", ["sys"], { unit: "°C", minSpan: 8, fmt: (v) => N.f1(v) + " °C", show: deg, read: (s) => s.sys_temp }),
-        metric("Fan speed", ["cpuFan", "gpuFan"], {
-          unit: "rpm", minSpan: 800, floor0: true, fmt: (v) => N.int(v) + " rpm", show: N.int, read: (s) => s.cpu_fan_rpm,
-          legend: [{ label: "CPU" }, { label: "GPU", tone: "b" }],
-        })
-      );
+      /* vitals */
+      const rows = [];
+      const sparks = [];
+      const row = (name, get, fmt, unit, dom, src, na) => {
+        const v = h("div.v", "—");
+        const sp = h("div");
+        sparks.push(N.Spark(sp, { data: () => S[src], get, domain: dom }));
+        const r = h("div.vrow", h("div.n", name), v, sp);
+        rows.push({ v, r, get, fmt, unit, na });
+        return r;
+      };
+      const vit = h("div.vit",
+        h("div.vgrp", "Temperature"),
+        row("GPU", (s) => s.gpu_temp, N.int, "°C", [20, 100], "snaps"),
+        row("System", (s) => s.sys_temp, N.int, "°C", [20, 100], "snaps"),
+        row("CPU", (s) => (s.cpu_temp_valid ? s.cpu_temp : null), N.int, "°C", [20, 100], "snaps", "Unavailable"),
+        h("div.vgrp", "Fans"),
+        row("CPU fan", (s) => s.cpu_fan_rpm, N.int, "rpm", [0, 8000], "snaps"),
+        row("GPU fan", (s) => s.gpu_fan_rpm, N.int, "rpm", [0, 8000], "snaps"),
+        h("div.vgrp", "Load"),
+        row("CPU", (s) => s.cpu_usage, N.int, "%", [0, 100], "snaps"),
+        row("GPU", (s) => s.gpu_usage, N.int, "%", [0, 100], "snaps"),
+        row("Memory", (s) => s.ram_usage, N.int, "%", [0, 100], "snaps"));
+      const vitals = h("section.panel.c4.full-md", { "aria-label": "Readings" }, h("div.hd", h("h2", "Readings"), h("div.grow"), h("span.sub", "last " + rangeLabel())), vit);
 
-      /* --- usage --- */
-      function usage(label, key, read) {
-        const val = h("span.val.num", "—");
-        const host = h("div.plot.slim");
-        charts.push(N.Chart(host, { series: [{ get: () => S.h[key], tone: "a" }], fixed: [0, 100], fmt: (v) => N.int(v) + "%", pad: 6 }));
-        updaters.push((s) => N.num(val, read(s), N.int));
-        return h("section.card.usage", { "aria-label": label }, h("div.card-head", h("h2", label)), h("div.m-val", val, h("span.unit", "%")), host);
-      }
-      const usageRow = h(
-        "div.grid.three",
-        usage("CPU usage", "cpuUse", (s) => s.cpu_usage),
-        usage("GPU usage", "gpuUse", (s) => s.gpu_usage),
-        usage("Memory", "ram", (s) => s.ram_usage)
-      );
+      const fanP = h("section.panel.c4", h("div.hd", h("h2", "Fan speed")));
+      N.Chart(fanP, { height: 130, unit: "rpm", domain: [0, 8000], ticks: [0, 2000, 4000, 6000, 8000], data: () => S.snaps,
+        series: [{ label: "CPU", get: (s) => s.cpu_fan_rpm }, { label: "GPU", get: (s) => s.gpu_fan_rpm }], fmt: (v) => N.int(v) });
+      const loadP = h("section.panel.c4", h("div.hd", h("h2", "Load")));
+      N.Chart(loadP, { height: 130, unit: "%", domain: [0, 100], ticks: [0, 25, 50, 75, 100], data: () => S.snaps,
+        series: [{ label: "CPU", get: (s) => s.cpu_usage }, { label: "GPU", get: (s) => s.gpu_usage }, { label: "Memory", get: (s) => s.ram_usage }], fmt: (v) => N.int(v) });
 
-      const page = h("div.ov", h("div.ov-top", coreCard, charts4), usageRow);
-      root.append(page);
+      /* modes + recent */
+      const fm = N.fanModeSeg(), om = N.opModeSeg();
+      const evBox = h("div.events");
+      const modes = h("section.panel.c4.full-md", { "aria-label": "Modes" },
+        h("div.hd", h("h2", "Fan mode")), fm.el,
+        h("div.hd", { style: "margin-top:14px" }, h("h2", "Performance mode")), om.el,
+        h("div.rule"),
+        h("div.hd", h("h2", "Recent"), h("div.grow"), h("button.btn.ghost.sm", { type: "button", onclick: () => (location.hash = "activity") }, "All activity")),
+        evBox);
 
-      const apply = (s) => {
+      root.classList.add("fixed"); // rows share the window height instead of growing with their content
+      root.append(N.page("Overview", N.rangeSeg()), h("div.grid.fill", answers, temps, vitals, fanP, loadP, modes));
+
+      function paint(what) {
+        const s = S.snap;
         if (!s) return;
-        page.classList.remove("is-loading");
-        updaters.forEach((u) => u(s));
-      };
-      if (!S.snap) page.classList.add("is-loading");
-      else apply(S.snap);
-      const off = S.on(apply);
-
-      return {
-        destroy() {
-          off();
-          core.destroy();
-          charts.forEach((c) => c.destroy());
-        },
-      };
+        [heat(s), fans(s), power(s)].forEach((x, i) => {
+          const c = cells[i];
+          c.dot.className = "dot " + x.state;
+          c.a.textContent = x.a;
+          c.d.textContent = x.d;
+          c.act.replaceChildren(x.act ? h("button.btn.sm", { type: "button", onclick: () => fm.pick(x.act[0]) }, x.act[1]) : "");
+        });
+        rows.forEach((r) => {
+          const val = r.get(s);
+          const bad = val == null;
+          r.v.className = "v" + (bad ? " na" : r.unit === "°C" && val >= 90 ? " crit" : r.unit === "°C" && val >= 80 ? " hot" : "");
+          r.v.replaceChildren(bad ? r.na || "—" : [r.fmt(val), h("small", " " + r.unit)]);
+        });
+        fm.update(s);
+        om.update(s);
+        const ev = S.events.slice(-4).reverse();
+        evBox.replaceChildren(...(ev.length ? ev.map(N.eventRow) : [h("p.empty", "Nothing has happened yet.")]));
+      }
+      function rangeLabel() {
+        return S.range === 60000 ? "minute" : S.range === 300000 ? "5 minutes" : "30 minutes";
+      }
+      const off = S.on((what) => {
+        if (what === "range") vitals.querySelector(".hd .sub").textContent = "last " + rangeLabel();
+        paint(what);
+      });
+      paint();
+      return { destroy: off };
     },
   };
+
+  /* One line of the event list, shared with the Activity screen. */
+  N.eventRow = (e) =>
+    h("div.ev", h("time", { datetime: new Date(e.t).toISOString() }, N.clock(e.t)), h("span.dot." + (e.level === "crit" ? "crit" : e.level === "warn" ? "warn" : "idle")), h("div", h("div.tt", e.title), e.detail && h("div.dd", e.detail)));
 })();
