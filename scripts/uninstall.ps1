@@ -7,6 +7,7 @@ $acer = 'C:\Program Files\NitroSense\Prerequisites\NitroSenseLauncher.exe'
 Get-Process nitro-tray, nitro-app -ErrorAction SilentlyContinue | Stop-Process -Force
 if (Test-Path "$acer.orig") { Move-Item "$acer.orig" $acer -Force; Write-Host 'NitroSense key restored' }
 Remove-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'new-nitrosense' -ErrorAction SilentlyContinue
+Unregister-ScheduledTask -TaskName 'new-nitrosense', 'new-nitrosense-open' -Confirm:$false -ErrorAction SilentlyContinue
 $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
 [Environment]::SetEnvironmentVariable('Path', (($userPath -split ';' | Where-Object { $_ -and $_ -ne $dest }) -join ';'), 'User')
 # The tray hands the fans back to EC auto when it quits; Stop-Process skips that, so do it here.

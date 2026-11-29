@@ -20,19 +20,26 @@ if (Test-Path $acer) {
     Write-Warning "Acer launcher not found at $acer; the key is not remapped."
 }
 
-# nitro on PATH for this user, tray at login.
+# nitro on PATH for this user.
 $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
 if (($userPath -split ';') -notcontains $dest) {
     [Environment]::SetEnvironmentVariable('Path', ($userPath.TrimEnd(';') + ";$dest"), 'User')
 }
-# Only one process may drive the fans: the app if it shipped (starts hidden; the key shows it), else the tray.
-if (Test-Path "$dest\nitro-app.exe") {
-    Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'new-nitrosense' -Value "`"$dest\nitro-app.exe`" --background"
-} else {
-    Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'new-nitrosense' -Value "`"$dest\nitro-tray.exe`""
-}
-# Start it through explorer so it runs as the normal user, not elevated like this script: the NitroSense
-# key launcher runs un-elevated and Windows blocks it from reaching an elevated window.
+
+# The app runs elevated (GPU power/clocks, CPU sensors via PawnIO, full diagnostics) without a UAC prompt
+# each time, through two scheduled tasks with highest privileges:
+#   new-nitrosense       at logon, starts hidden so the fan mode runs
+#   new-nitrosense-open  no trigger; the NitroSense key runs it to show the window
+# Both are elevated, so the second instance can reach the first one's window.
+Remove-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'new-nitrosense' -ErrorAction SilentlyContinue
 $exe = if (Test-Path "$dest\nitro-app.exe") { 'nitro-app.exe' } else { 'nitro-tray.exe' }
-Start-Process explorer.exe "`"$dest\$exe`""
+$user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+$principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Highest
+$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances Parallel
+$bg = if ($exe -eq 'nitro-app.exe') { '--background' } else { $null }
+$runAction = if ($bg) { New-ScheduledTaskAction -Execute "$dest\$exe" -Argument $bg -WorkingDirectory $dest } else { New-ScheduledTaskAction -Execute "$dest\$exe" -WorkingDirectory $dest }
+Register-ScheduledTask -TaskName 'new-nitrosense' -Action $runAction -Trigger (New-ScheduledTaskTrigger -AtLogOn -User $user) -Principal $principal -Settings $settings -Force | Out-Null
+Register-ScheduledTask -TaskName 'new-nitrosense-open' -Action (New-ScheduledTaskAction -Execute "$dest\$exe" -WorkingDirectory $dest) -Principal $principal -Settings $settings -Force | Out-Null
+
+Start-ScheduledTask -TaskName 'new-nitrosense-open'
 Write-Host "Installed to $dest"
