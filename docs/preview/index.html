@@ -1,27 +1,30 @@
 <!doctype html>
-<html lang="en" data-theme="dark" data-accent="neutral">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark light">
-  <title>Nitro</title>
-  <link rel="stylesheet" href="../../cmd/nitro-app/frontend/css/style.css">
-  <link rel="stylesheet" href="../../cmd/nitro-app/frontend/css/views.css">
+  <title>Nitro (preview)</title>
+  <link rel="stylesheet" href="../../cmd/nitro-app/frontend/css/app.css">
 </head>
 <body>
+  <!-- Serve the repo root (any static server), then open /docs/preview/index.html. See README in this folder. -->
   <div class="app" id="app">
     <main id="view" tabindex="-1"></main>
   </div>
   <div class="toasts" id="toasts" aria-live="polite"></div>
   <script src="mock.js"></script>
   <script src="../../cmd/nitro-app/frontend/js/util.js"></script>
-  <script src="../../cmd/nitro-app/frontend/js/api.js"></script>
+  <script src="../../cmd/nitro-app/frontend/js/bridge.js"></script>
   <script src="../../cmd/nitro-app/frontend/js/chart.js"></script>
-  <script src="../../cmd/nitro-app/frontend/js/core.js"></script>
   <script src="../../cmd/nitro-app/frontend/js/view-overview.js"></script>
+  <script src="../../cmd/nitro-app/frontend/js/view-thermals.js"></script>
   <script src="../../cmd/nitro-app/frontend/js/view-fans.js"></script>
   <script src="../../cmd/nitro-app/frontend/js/view-gpu.js"></script>
+  <script src="../../cmd/nitro-app/frontend/js/view-power.js"></script>
+  <script src="../../cmd/nitro-app/frontend/js/view-activity.js"></script>
   <script src="../../cmd/nitro-app/frontend/js/view-system.js"></script>
+  <script src="../../cmd/nitro-app/frontend/js/view-settings.js"></script>
   <script src="../../cmd/nitro-app/frontend/js/app.js"></script>
 </body>
 </html>
