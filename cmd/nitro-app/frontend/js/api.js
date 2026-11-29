@@ -46,6 +46,7 @@
     settings: () => call("GetSettings"),
     saveSettings: (s) => call("SaveSettings", s),
     setTheme: (t) => call("SetTheme", t),
+    quit: () => call("Quit"),
   };
 
   /* Wails events. The runtime object also appears late, so subscribe lazily. */
