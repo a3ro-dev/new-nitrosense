@@ -80,7 +80,10 @@ func status(c backend) error {
 }
 
 func modeName(m ades.FanMode) string {
-	return [...]string{"auto", "max", "custom"}[m%3]
+	if m < 0 || m > 2 { // the wmi backend maps an unknown EC mode 0 to -1
+		return fmt.Sprintf("unknown(%d)", m)
+	}
+	return [...]string{"auto", "max", "custom"}[m]
 }
 
 func fan(c backend, a []string) error {
