@@ -59,6 +59,17 @@
     minimise: () => call("WindowMinimise"),
     maximise: () => call("WindowToggleMaximise"),
     hide: () => call("WindowHide"),
+    cpuTopology: () => call("CPUTopology"),
+    cpuLive: () => call("CPULive"),
+    gpuLive: () => call("GPULive"),
+    displays: () => call("Displays"),
+    panels: () => call("Panels"),
+    setRefreshRate: (dev, hz) => call("SetRefreshRate", dev, hz),
+    ports: () => call("Ports"),
+    audio: () => call("Audio"),
+    openDTS: (id) => call("OpenDTS", id),
+    restoreAudio: () => call("RestoreAudio"),
+    openURL: (u) => call("OpenURL", u),
   };
 
   N.onEvent = function (name, fn) {

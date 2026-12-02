@@ -21,7 +21,7 @@
   ];
   const OPS = { 0: "quiet", 1: "balanced", 4: "performance", 5: "turbo", 6: "eco" };
 
-  fetch("trace.json").then((r) => r.json()).then((T) => {
+  Promise.all([fetch("trace.json").then((r) => r.json()), fetch("hw.json").then((r) => r.json())]).then(([T, HW]) => {
     const n = T.snaps.length, span = T.snaps[n - 1].t;
     const start = Date.now() - span;
     const on = Object.fromEntries(T.toggles.map((t) => [t.id, t.on]));
@@ -111,7 +111,7 @@
       SetFanCurve(p) { const e = validate(p); if (e) return bad(e); st.curve = [...p].sort((a, b) => a.temp - b.temp); return ok(); },
       Toggles: () => wait(TOGGLES.map((t) => ({ ...t, on: on[t.id] })), 150),
       SetToggle(id, v) { on[id] = v; return ok(); },
-      OperatingModes: () => wait(T.meta.opModes.map((m) => OPS[m]), 200),
+      OperatingModes: () => wait(["whisper", "eco", "quiet", "balanced", "performance", "ultimate"], 200), // core.availableProfiles for [0 1 4 6]
       SetOperatingMode(m) { st.op = m; return ok(); },
       GPU: () => wait(gpuStatus(idx)),
       SetGPUPowerLimit: ok, LockGPUClocks: ok, ResetGPUClocks: ok, SetGPUMode: ok, KillGPUProcess: ok,
@@ -127,6 +127,12 @@
         { area: "acer-services", name: "AcerAgentService", status: "ok", detail: "Running, port 46933 answers." },
       ], 700),
       GetSettings: () => wait({ theme: q.get("theme") || "dark", accent: "neutral", start_minimized: false }, 0),
+      // hw.json: one read of each hardware call on this laptop (MAC addresses blanked); CPULive and GPULive wobble around it
+      CPUTopology: () => wait(HW.topo, 80),
+      CPULive() { const k = Date.now() / 1000; return wait({ util: HW.live.util.map((u, i) => Math.max(0, Math.min(100, u + 12 * Math.sin(k + i)))), mhz: HW.live.mhz.map((m, i) => m * (1 + 0.6 * Math.max(0, Math.sin(k / 3 + i)))) }); },
+      GPULive: () => wait(HW.gpus.map((g) => ({ ...g, util: Math.max(0, g.util + 6 * Math.sin(Date.now() / 1500)) }))),
+      Displays: () => wait(HW.displays, 120), Panels: () => wait(HW.panels, 300), Ports: () => wait(HW.ports, 600), Audio: () => wait(HW.audio, 500),
+      SetRefreshRate(dev, hz) { HW.displays[0].current.hz = hz; return ok(); }, OpenDTS: ok, RestoreAudio: ok, OpenURL: ok,
       SaveSettings: ok, SetTheme: ok, Quit: ok, WindowMinimise: ok, WindowToggleMaximise: ok, WindowHide: ok, Copy: ok,
     } } };
   });

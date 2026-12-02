@@ -54,7 +54,9 @@ func (f *fakeBE) last() (call, int) {
 }
 
 // deadADES points at a port nothing listens on, so operating-mode calls fail fast.
-func deadADES() *ades.Client { return &ades.Client{Addr: "127.0.0.1:1", Timeout: 100 * time.Millisecond} }
+func deadADES() *ades.Client {
+	return &ades.Client{Addr: "127.0.0.1:1", Timeout: 100 * time.Millisecond}
+}
 
 func newTest(be backend) *service {
 	s := newService(be, deadADES())
@@ -291,7 +293,7 @@ func TestOperatingModeNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"quiet", "balanced", "performance", "eco"}
+	want := []string{"whisper", "eco", "quiet", "balanced", "performance", "ultimate"} // no turbo on this model
 	for i := range want {
 		if i >= len(names) || names[i] != want[i] {
 			t.Fatalf("names = %v want %v", names, want)
@@ -299,5 +301,26 @@ func TestOperatingModeNames(t *testing.T) {
 	}
 	if err := s.SetOperatingMode("turbo"); err == nil {
 		t.Error("turbo is not supported on this model and must be rejected before any write")
+	}
+}
+
+func TestProfileName(t *testing.T) {
+	cases := []struct {
+		acer     int
+		last     string
+		ultimate bool
+		want     string
+	}{
+		{0, "whisper", false, "whisper"},  // whisper rides on Acer's quiet
+		{1, "whisper", false, "balanced"}, // a hotkey moved Acer's mode since: report what is real
+		{4, "", true, "ultimate"},         // read back from the plan after a restart
+		{4, "", false, "performance"},
+		{4, "performance", true, "performance"}, // the profile this process set wins
+		{9, "", false, "unknown(9)"},
+	}
+	for _, c := range cases {
+		if got := profileName(c.acer, c.last, c.ultimate); got != c.want {
+			t.Errorf("profileName(%d, %q, %v) = %q, want %q", c.acer, c.last, c.ultimate, got, c.want)
+		}
 	}
 }

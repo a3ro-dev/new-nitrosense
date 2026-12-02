@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -30,7 +29,8 @@ type service struct {
 	ctlErr    atomic.Value // string: why the controller gave up, if it did
 
 	opMu    sync.Mutex
-	opModes []int // supported operating modes, cached
+	opModes []int        // supported operating modes, cached
+	profile atomic.Value // string: the profile this process last set (see profile.go)
 
 	curveMu sync.RWMutex
 	pts     []curve.Point // the editable fan curve; curve and smart modes both read it every tick
@@ -110,10 +110,8 @@ func (s *service) Snapshot() (Snapshot, error) {
 		snap.FanPct = r.CPUPct
 	}
 	if m, err := s.ades.OperatingMode(); err == nil {
-		snap.OperatingMode = opNames[m]
-		if snap.OperatingMode == "" {
-			snap.OperatingMode = fmt.Sprintf("unknown(%d)", m)
-		}
+		last, _ := s.profile.Load().(string)
+		snap.OperatingMode = profileName(m, last, m == ades.OpExtreme && ultimateActive())
 	}
 	return snap, nil
 }
@@ -151,22 +149,6 @@ func (s *service) SetFanMode(mode string, cpu, gpu int) error {
 	return fmt.Errorf("unknown fan mode %q (want auto, max, custom, curve or smart)", mode)
 }
 
-// OperatingModes lists the modes this model accepts, in NitroSense order. The ANV15-51 has
-// quiet, balanced and performance on AC plus eco on battery; it has no turbo.
-func (s *service) OperatingModes() ([]string, error) {
-	vals, err := s.supportedOps()
-	if err != nil {
-		return nil, err
-	}
-	names := []string{}
-	for _, v := range vals {
-		if n, ok := opNames[v]; ok {
-			names = append(names, n)
-		}
-	}
-	return names, nil
-}
-
 func (s *service) supportedOps() ([]int, error) {
 	s.opMu.Lock()
 	defer s.opMu.Unlock()
@@ -178,21 +160,6 @@ func (s *service) supportedOps() ([]int, error) {
 		s.opModes = v
 	}
 	return s.opModes, nil
-}
-
-func (s *service) SetOperatingMode(mode string) error {
-	mode = strings.ToLower(strings.TrimSpace(mode))
-	vals, err := s.supportedOps()
-	if err != nil {
-		return err
-	}
-	for v, n := range opNames {
-		if n == mode && slices.Contains(vals, v) {
-			return s.ades.SetOperatingMode(v)
-		}
-	}
-	names, _ := s.OperatingModes()
-	return fmt.Errorf("operating mode %q is not supported on this model (supported: %s)", mode, strings.Join(names, ", "))
 }
 
 // Close stops the controller and, if one was running, hands the fans back to the EC.

@@ -125,7 +125,40 @@
       const ctl = h("section.panel", { "aria-label": "GPU controls" }, h("div.hd", h("h2", "Controls")), ctlNote, ctlBody, modeBox);
       [cMin, cMax].forEach((i) => i.addEventListener("input", () => (cErr.textContent = "")));
 
-      root.append(N.page("GPU", N.rangeSeg()), h("div.grid", h("div.c4.stack", stateP, procs), h("div.c8.stack", pw, ctl)));
+      /* architecture: the dGPU's SMs lit by its load, and the iGPU's EUs by Windows' engine counters */
+      const dName = (S.gpuStatus && S.gpuStatus.name) || "NVIDIA GeForce RTX 4050 Laptop GPU";
+      const dSpec = N.specFor("gpu", dName);
+      const dArch = dSpec && N.archDGPU(dSpec);
+      const dArchP = dSpec && h("section.panel.c12", { "aria-label": "dGPU architecture" },
+        h("div.hd", h("h2", "dGPU architecture"), h("span.sub", dSpec.chip)), dArch.el,
+        h("div.split", { style: "margin-top:12px" }, N.specList([["Each SM", dSpec.sm], ["Whole chip", dSpec.totals], ["Memory", dSpec.mem]]),
+          N.specList([["Bus", dSpec.bus], ["Media", dSpec.media], ["Power (TGP)", dSpec.tgp]])),
+        h("p.cap", "Schematic from the AD107's published layout; not a die shot, not to scale."));
+      const iBody = h("div", h("span.sk", { style: "width:100%;height:140px" }));
+      const iP = h("section.panel.c12", { "aria-label": "Integrated GPU" }, h("div.hd", h("h2", "Integrated GPU"), h("span.sub", "drives the built-in screen; the dGPU renders games and hands frames to it")), iBody);
+      let iArch = null, iTimer = 0, dead = false;
+      async function iSample() {
+        if (dead || document.hidden) return;
+        try {
+          const list = await N.api.gpuLive();
+          const ig = (list || []).find((g) => /Intel/i.test(g.name));
+          if (!ig || dead) return;
+          if (!iArch) {
+            const sp = N.specFor("igpu", ig.name);
+            if (!sp) return iBody.replaceChildren(h("p.lead", `${ig.name}: ${N.int(ig.util)}% busy, ${N.mb(ig.shared_mb)} of shared memory.`));
+            iArch = N.archIGPU(sp);
+            iBody.replaceChildren(iArch.el, h("div.split", { style: "margin-top:12px" }, N.specList([["Name", sp.name], ["Clock", sp.clock], ["Outputs", sp.out]]), N.specList([["Media", sp.media], ["APIs", sp.api]])),
+              h("p.cap", `${sp.active * sp.euPer} of ${sp.slices * sp.euPer} execution units are enabled on this model. Load is Windows' per-engine counter, as in Task Manager.`));
+          }
+          iArch.update(ig);
+        } catch (e) {
+          if (!iArch) iBody.replaceChildren(h("p.empty", "Couldn't read the GPU counters. " + (e.message || "")));
+        }
+      }
+      iSample();
+      iTimer = setInterval(iSample, 2000);
+
+      root.append(N.page("Graphics", N.rangeSeg()), h("div.grid", h("div.c4.stack", stateP, procs), h("div.c8.stack", pw, ctl), dArchP, iP));
 
       function paint() {
         const g = S.gpuStatus, last = S.gpu[S.gpu.length - 1];
@@ -156,6 +189,7 @@
         sleepNote.textContent = `The dGPU slept through the last ${span}, so it drew nothing. The chart comes back when it wakes.`;
         sleptEl.textContent = allAsleep ? "" : n > 3 ? `Asleep ${Math.round((slept / n) * 100)}% of the last ${S.range === 60000 ? "minute" : S.range === 300000 ? "5 minutes" : "30 minutes"}` : "";
 
+        if (dArch) dArch.update(g, !!(awake && g && g.awake));
         const ps = (g && g.processes) || [];
         if (!awake) procBody.replaceChildren(h("p.lead", "The dGPU is asleep, so nothing is using it. That's the lowest-power state."));
         else if (!ps.length) procBody.replaceChildren(h("p.lead", "It's awake but no process shows up. Something may be using it for display or video."));
@@ -183,7 +217,7 @@
       }
       const off = S.on((w) => (w === "gpu" || w === "range") && paint());
       paint();
-      return { destroy: off };
+      return { destroy: () => { dead = true; clearInterval(iTimer); off(); } };
     },
   };
 })();
