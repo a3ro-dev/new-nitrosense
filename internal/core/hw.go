@@ -86,7 +86,7 @@ type AudioEndpoint struct {
 	Status string `json:"status"`
 }
 
-// DTSStatus says where DTS:X Ultra stands on this machine and why (see fix-dts.ps1).
+// DTSStatus says where DTS:X Ultra stands on this machine and why (see fix-audio.ps1).
 type DTSStatus struct {
 	AppInstalled bool   `json:"app_installed"`
 	AppID        string `json:"app_id"`     // shell:AppsFolder id, to open it

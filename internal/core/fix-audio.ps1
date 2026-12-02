@@ -1,10 +1,16 @@
-# Restores DTS:X Ultra on the Acer Nitro ANV15-51 from Acer's own driver packages. Run elevated.
+# Brings back the built-in microphone and DTS:X Ultra on the Acer Nitro ANV15-51, from Acer's own driver
+# packages. Run elevated.
+#
+# The laptop's microphone array is a digital mic on Intel Smart Sound Technology's DSP, not on the Realtek codec.
+# Windows only creates the "Digital Microphones" device once the DSP's OED driver starts; with the OED failing
+# (code 10) there is no built-in mic at all, whatever the hardware's state.
 #
 # Why it breaks: the DTS:X Ultra extension that carries this laptop's license (dts-postprocessing_1025171E.lic)
 # targets the Realtek codec as INTELAUDIO\FUNC_01&VEN_10EC&DEV_0245&SUBSYS_1025171E, which is how it shows up while
 # Intel Smart Sound Technology's DSP is running. After a reset, Windows Update pairs a newer SST bus driver with an
 # older OED (DSP) driver, the OED fails with code 10, the codec falls back to HDAUDIO\..., and the extension never
-# matches. This puts Acer's matching SST bus + OED back (10.29.0.9467), then installs Acer's DTS package.
+# matches. This puts Acer's matching SST bus + OED back (10.29.0.9467), stages the rest of Acer's SST package
+# (the digital-mic driver among it), then installs Acer's DTS package.
 #
 # -SkipSST  only (re)install the DTS package.   -Check  report and change nothing.
 param([switch]$SkipSST, [switch]$Check)
@@ -18,9 +24,11 @@ function Report {
     $c = Codec
     $oed = Get-PnpDevice -PresentOnly | Where-Object FriendlyName -match 'Smart Sound Technology OED' | Select-Object -First 1
     $apo = Get-PnpDevice -PresentOnly -Class SoftwareComponent | Where-Object FriendlyName -match 'DTS'
+    $mic = Get-PnpDevice -PresentOnly | Where-Object FriendlyName -match 'Digital Microphone' | Select-Object -First 1
     Write-Host "codec : $($c.InstanceId)"
     Write-Host "OED   : $($oed.Status)"
     Write-Host "DTS components: $(@($apo).Count) $((@($apo) | ForEach-Object FriendlyName) -join ', ')"
+    Write-Host "built-in mic  : $(if ($mic) { "$($mic.FriendlyName) ($($mic.Status))" } else { 'not present' })"
     if ($c.InstanceId -like 'INTELAUDIO*') { Write-Host 'codec is on the SST DSP: the DTS:X Ultra extension can match' }
 }
 if ($Check) { Report; return }
@@ -29,9 +37,9 @@ if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdenti
     throw 'Run this from an elevated PowerShell (or press Restore in the Nitro app, which asks for elevation).'
 }
 
-$work = Join-Path $env:TEMP "nitro-dts-$([guid]::NewGuid().ToString('N'))"
+$work = Join-Path $env:TEMP "nitro-audio-$([guid]::NewGuid().ToString('N'))"
 New-Item -ItemType Directory $work | Out-Null
-Start-Transcript (Join-Path $env:TEMP 'nitro-fix-dts.log') -Append | Out-Null
+Start-Transcript (Join-Path $env:TEMP 'nitro-fix-audio.log') -Append | Out-Null
 try {
     function Fetch($url, $name) {
         $zip = Join-Path $work "$name.zip"
@@ -71,6 +79,12 @@ public static extern bool UpdateDriverForPlugAndPlayDevicesW(System.IntPtr hwnd,
         Start-Sleep 5
         Force (Join-Path $drv 'IntcOED.inf') 'Smart Sound Technology OED'
         Start-Sleep 5
+        # the rest of Acer's SST package, as its own Setup_Driver.cmd installs it: the digital mic (IntcDMic) and
+        # the SST endpoint drivers bind once the DSP enumerates them
+        $sst = (Get-ChildItem $isst -Recurse -Filter InfFiles.txt | Select-Object -First 1).DirectoryName
+        Get-Content (Join-Path $sst 'InfFiles.txt') | Where-Object { $_.Trim() } | ForEach-Object {
+            & pnputil.exe /add-driver (Join-Path $sst $_.Trim()) /install | Out-Null
+        }
     }
 
     $dts = Fetch $dtsUrl 'dts'
@@ -82,7 +96,7 @@ public static extern bool UpdateDriverForPlugAndPlayDevicesW(System.IntPtr hwnd,
     }
     & pnputil.exe /scan-devices | Out-Null
     Report
-    Write-Host 'Done. Restart Windows, then open DTS:X Ultra.'
+    Write-Host 'Done. Restart Windows; the built-in mic and DTS:X Ultra come back after the restart.'
 } finally {
     Stop-Transcript | Out-Null
     Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue

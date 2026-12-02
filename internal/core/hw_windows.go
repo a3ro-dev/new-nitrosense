@@ -11,6 +11,7 @@ import (
 	"math/bits"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -32,6 +33,10 @@ var (
 	procPdhAdd       = pdh.NewProc("PdhAddEnglishCounterW")
 	procPdhCollect   = pdh.NewProc("PdhCollectQueryData")
 	procPdhArray     = pdh.NewProc("PdhGetFormattedCounterArrayW")
+	gdi32            = windows.NewLazySystemDLL("gdi32.dll")
+	procKmtEnum      = gdi32.NewProc("D3DKMTEnumAdapters2")
+	procKmtQuery     = gdi32.NewProc("D3DKMTQueryAdapterInfo")
+	procKmtClose     = gdi32.NewProc("D3DKMTCloseAdapter")
 )
 
 // ---- CPU topology ----
@@ -130,6 +135,9 @@ type CPUMonitor struct {
 	mu                sync.Mutex
 	q                 uintptr
 	util, perf, nomin uintptr
+
+	gpuEng, gpuShared, gpuDedic uintptr
+	gpuNames                    map[string]string // luid -> adapter name
 }
 
 func NewCPUMonitor() (*CPUMonitor, error) {
@@ -141,6 +149,9 @@ func NewCPUMonitor() (*CPUMonitor, error) {
 		`\Processor Information(*)\% Processor Utility`:     &m.util,
 		`\Processor Information(*)\% Processor Performance`: &m.perf,
 		`\Processor Information(*)\Processor Frequency`:     &m.nomin,
+		`\GPU Engine(*)\Utilization Percentage`:             &m.gpuEng,
+		`\GPU Adapter Memory(*)\Shared Usage`:               &m.gpuShared,
+		`\GPU Adapter Memory(*)\Dedicated Usage`:            &m.gpuDedic,
 	} {
 		p, _ := windows.UTF16PtrFromString(path)
 		if r, _, _ := procPdhAdd.Call(m.q, uintptr(unsafe.Pointer(p)), 0, uintptr(unsafe.Pointer(dst))); r != 0 {
@@ -157,8 +168,8 @@ const (
 	pdhMoreData    = 0x800007D2
 )
 
-// counterArray returns value by logical processor for one counter ("0,5" instances; totals skipped).
-func counterArray(c uintptr, n int) []float64 {
+// counterItems returns every instance of one counter, summed by instance name.
+func counterItems(c uintptr) map[string]float64 {
 	var size, count uint32
 	procPdhArray.Call(c, pdhFmtDouble|pdhFmtNoCap100, uintptr(unsafe.Pointer(&size)), uintptr(unsafe.Pointer(&count)), 0)
 	if size == 0 {
@@ -168,17 +179,28 @@ func counterArray(c uintptr, n int) []float64 {
 	if r, _, _ := procPdhArray.Call(c, pdhFmtDouble|pdhFmtNoCap100, uintptr(unsafe.Pointer(&size)), uintptr(unsafe.Pointer(&count)), uintptr(unsafe.Pointer(&buf[0]))); r != 0 {
 		return nil
 	}
-	out := make([]float64, n)
+	out := make(map[string]float64, count)
 	// PDH_FMT_COUNTERVALUE_ITEM_W: name pointer (8), CStatus (4), pad (4), double (8)
 	for i := 0; i < int(count); i++ {
 		item := buf[i*24:]
-		name := windows.UTF16PtrToString(*(**uint16)(unsafe.Pointer(&item[0])))
+		out[windows.UTF16PtrToString(*(**uint16)(unsafe.Pointer(&item[0])))] += *(*float64)(unsafe.Pointer(&item[16]))
+	}
+	return out
+}
+
+// counterArray returns one counter by logical processor ("0,5" instances; totals skipped).
+func counterArray(c uintptr, n int) []float64 {
+	items := counterItems(c)
+	if items == nil {
+		return nil
+	}
+	out := make([]float64, n)
+	for name, v := range items {
 		_, num, ok := strings.Cut(name, ",")
 		idx, err := strconv.Atoi(num)
-		if !ok || err != nil || idx < 0 || idx >= n {
-			continue
+		if ok && err == nil && idx >= 0 && idx < n {
+			out[idx] = v
 		}
-		out[idx] = *(*float64)(unsafe.Pointer(&item[16]))
 	}
 	return out
 }
@@ -485,17 +507,17 @@ func OpenDTS(appID string) error {
 	return err
 }
 
-//go:embed fix-dts.ps1
-var fixDTS []byte
+//go:embed fix-audio.ps1
+var fixAudio []byte
 
-// RestoreDTS runs fix-dts.ps1 elevated in a window the user can watch; Windows asks for consent first.
-func RestoreDTS() error {
+// RestoreAudio runs fix-audio.ps1 elevated in a window the user can watch; Windows asks for consent first.
+func RestoreAudio() error {
 	dir := filepath.Join(os.TempDir(), "new-nitrosense")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	p := filepath.Join(dir, "fix-dts.ps1")
-	if err := os.WriteFile(p, fixDTS, 0o644); err != nil {
+	p := filepath.Join(dir, "fix-audio.ps1")
+	if err := os.WriteFile(p, fixAudio, 0o644); err != nil {
 		return err
 	}
 	args := fmt.Sprintf(`-NoProfile -NoExit -ExecutionPolicy Bypass -File "%s"`, p)
@@ -509,4 +531,142 @@ func RestoreDTS() error {
 		return err
 	}
 	return nil
+}
+
+// ---- live GPU load (the per-engine counters Task Manager reads; they don't wake the dGPU) ----
+
+// GPULoad is one adapter: Util is its busiest engine type (Task Manager's number), memory in MB.
+type GPULoad struct {
+	Name        string             `json:"name"`
+	Util        float64            `json:"util"`
+	Engines     map[string]float64 `json:"engines"` // 3D, Copy, VideoDecode, VideoEncode, Compute...
+	SharedMB    float64            `json:"shared_mb"`
+	DedicatedMB float64            `json:"dedicated_mb"`
+}
+
+var reGPUInst = regexp.MustCompile(`luid_(0x[0-9a-fA-F]+_0x[0-9a-fA-F]+)_phys_\d+(?:_eng_\d+_engtype_(\w+))?`)
+
+// adapterNames maps LUIDs ("0x00000000_0x0000d1c5") to adapter names through D3DKMT, which doesn't power GPUs up.
+func adapterNames() map[string]string {
+	type adapterInfo struct {
+		h        uint32
+		luidLow  uint32
+		luidHigh int32
+		sources  uint32
+		precise  uint32
+	}
+	var list [16]adapterInfo
+	req := struct {
+		n   uint32
+		_   uint32
+		ptr *adapterInfo
+	}{n: uint32(len(list)), ptr: &list[0]}
+	out := map[string]string{}
+	if r, _, _ := procKmtEnum.Call(uintptr(unsafe.Pointer(&req))); r != 0 {
+		return out
+	}
+	for _, a := range list[:req.n] {
+		var reg [4 * 260]uint16 // D3DKMT_ADAPTERREGISTRYINFO, AdapterString first
+		q := struct {
+			h    uint32
+			typ  uint32
+			data unsafe.Pointer
+			size uint32
+			_    uint32
+		}{h: a.h, typ: 8, data: unsafe.Pointer(&reg[0]), size: uint32(len(reg) * 2)} // KMTQAITYPE_ADAPTERREGISTRYINFO
+		if r, _, _ := procKmtQuery.Call(uintptr(unsafe.Pointer(&q))); r == 0 {
+			if n := windows.UTF16ToString(reg[:260]); n != "" {
+				out[fmt.Sprintf("0x%08x_0x%08x", uint32(a.luidHigh), a.luidLow)] = n
+			}
+		}
+		h := a.h
+		procKmtClose.Call(uintptr(unsafe.Pointer(&h)))
+	}
+	return out
+}
+
+// ReadGPUs reads the adapter counters the last Read collected.
+func (m *CPUMonitor) ReadGPUs() []GPULoad {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.gpuNames == nil {
+		m.gpuNames = adapterNames()
+	}
+	by := map[string]*GPULoad{}
+	get := func(inst string) (*GPULoad, string) {
+		sm := reGPUInst.FindStringSubmatch(inst)
+		if sm == nil {
+			return nil, ""
+		}
+		luid := strings.ToLower(sm[1])
+		name := m.gpuNames[luid]
+		if name == "" || strings.Contains(name, "Basic Render") {
+			return nil, ""
+		}
+		g := by[luid]
+		if g == nil {
+			g = &GPULoad{Name: name, Engines: map[string]float64{}}
+			by[luid] = g
+		}
+		return g, sm[2]
+	}
+	for inst, v := range counterItems(m.gpuEng) {
+		if g, eng := get(inst); g != nil && eng != "" {
+			g.Engines[eng] = min(g.Engines[eng]+v, 100)
+		}
+	}
+	for inst, v := range counterItems(m.gpuShared) {
+		if g, _ := get(inst); g != nil {
+			g.SharedMB += v / (1 << 20)
+		}
+	}
+	for inst, v := range counterItems(m.gpuDedic) {
+		if g, _ := get(inst); g != nil {
+			g.DedicatedMB += v / (1 << 20)
+		}
+	}
+	out := make([]GPULoad, 0, len(by))
+	for _, g := range by {
+		for _, v := range g.Engines {
+			g.Util = max(g.Util, v)
+		}
+		out = append(out, *g)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
+}
+
+var procChangeSettings = user32.NewProc("ChangeDisplaySettingsExW")
+
+// SetRefreshRate switches one display to hz at its current resolution, and keeps it across restarts.
+func SetRefreshRate(device string, hz int) error {
+	ds, err := ReadDisplays()
+	if err != nil {
+		return err
+	}
+	for _, d := range ds {
+		if d.Device != device {
+			continue
+		}
+		ok := false
+		for _, m := range d.Modes {
+			ok = ok || (m.W == d.Current.W && m.H == d.Current.H && m.Hz == hz)
+		}
+		if !ok {
+			return fmt.Errorf("%s has no %d Hz mode at %dx%d", device, hz, d.Current.W, d.Current.H)
+		}
+		name, _ := windows.UTF16PtrFromString(device)
+		var dm devMode
+		dm.Size = uint16(unsafe.Sizeof(dm))
+		if r, _, _ := procEnumSettings.Call(uintptr(unsafe.Pointer(name)), enumCurrent, uintptr(unsafe.Pointer(&dm)), 0); r == 0 {
+			return errors.New("reading the current display mode failed")
+		}
+		dm.Frequency = uint32(hz)
+		dm.Fields = 0x400000 // DM_DISPLAYFREQUENCY
+		if r, _, _ := procChangeSettings.Call(uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(&dm)), 0, 1 /* CDS_UPDATEREGISTRY */, 0); r != 0 {
+			return fmt.Errorf("Windows refused %d Hz (code %d)", hz, int32(r))
+		}
+		return nil
+	}
+	return fmt.Errorf("no display %s", device)
 }
