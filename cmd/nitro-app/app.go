@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -66,6 +68,9 @@ type App struct {
 	lastBat *core.Battery
 
 	events *eventLog
+
+	cmu    sync.Mutex // guards cpuMon
+	cpuMon *core.CPUMonitor
 
 	emit func(event string, data ...any)
 	done chan struct{}
@@ -496,3 +501,41 @@ func (a *App) WindowHide() {
 }
 
 func (a *App) Copy(text string) error { return runtime.ClipboardSetText(a.ctx, text) }
+
+// --- hardware pages (CPU, displays, ports, audio): read Windows directly, not the EC ---
+
+func (a *App) CPUTopology() (core.CPUTopology, error) { return core.ReadCPUTopology() }
+
+// CPULive samples per-thread load and clock. The CPU page calls it about once a second while it is open.
+func (a *App) CPULive() (core.CPULive, error) {
+	t, err := core.ReadCPUTopology()
+	if err != nil {
+		return core.CPULive{}, err
+	}
+	a.cmu.Lock()
+	defer a.cmu.Unlock()
+	if a.cpuMon == nil {
+		if a.cpuMon, err = core.NewCPUMonitor(); err != nil {
+			return core.CPULive{}, err
+		}
+	}
+	return a.cpuMon.Read(t.Threads)
+}
+
+func (a *App) Displays() ([]core.Display, error) { return core.ReadDisplays() }
+func (a *App) Panels() ([]core.Panel, error)     { return core.ReadPanels() }
+func (a *App) Ports() ([]core.Port, error)       { return core.ReadPorts() }
+func (a *App) Audio() (core.AudioStatus, error)  { return core.ReadAudio() }
+func (a *App) OpenDTS(appID string) error        { return core.OpenDTS(appID) }
+
+// RestoreDTS asks Windows for elevation and runs Acer's DTS and Intel Smart Sound drivers in (see fix-dts.ps1).
+func (a *App) RestoreDTS() error { return core.RestoreDTS() }
+
+// OpenURL opens an https link in the default browser.
+func (a *App) OpenURL(u string) error {
+	if !strings.HasPrefix(u, "https://") {
+		return fmt.Errorf("refusing to open %q", u)
+	}
+	runtime.BrowserOpenURL(a.ctx, u)
+	return nil
+}
