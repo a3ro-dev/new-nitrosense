@@ -88,7 +88,7 @@ func (f *Fake) SetFanMode(mode string, cpu, _ int) error {
 	return nil
 }
 func (f *Fake) OperatingModes() ([]string, error) {
-	return []string{"quiet", "balanced", "performance", "turbo"}, nil
+	return []string{"whisper", "eco", "quiet", "balanced", "performance", "ultimate"}, nil
 }
 func (f *Fake) SetOperatingMode(m string) error {
 	f.mu.Lock()

@@ -21,7 +21,7 @@ const usage = `usage: nitro [--backend wmi|ades] <command>   (default ades; wmi 
   nitro fan custom CPU% [GPU%] fixed speed
   nitro curve                  software curve with a 25% floor (Ctrl+C restores auto)
   nitro smart                  curve + load feed-forward + temperature-trend pre-ramp
-  nitro mode [NAME]            show or set the operating mode (quiet, balanced, performance, eco)
+  nitro mode [NAME]            show or set the performance mode (whisper, eco, quiet, balanced, performance, ultimate)
   nitro gpu                    dGPU status as JSON (does not wake a sleeping GPU)
   nitro info                   device info as JSON
   nitro diagnose               health checks
