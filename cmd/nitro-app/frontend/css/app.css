@@ -369,8 +369,46 @@ i.sw.dash { border-top-style: dashed; }
 .mini dt { color: var(--fg3); } .mini dd { margin: 0; font-weight: 500; text-align: right; }
 .check { display: grid; grid-template-columns: 8px 1fr auto; gap: 10px; align-items: baseline; padding: 7px 0; border-top: 1px solid var(--hair); }
 .check:first-child { border-top: 0; }
-.check .d { color: var(--fg3); font-size: 12px; }
+.check .d { color: var(--fg3); font-size: 12px; overflow-wrap: anywhere; }
 .check .s { color: var(--fg3); font-size: 12px; }
+
+/* ---------- mode picker ---------- */
+.modepick { display: grid; grid-template-columns: 136px minmax(0, 1fr); grid-template-areas: "stage desc" "seg seg"; gap: 10px 14px; align-items: center; }
+.modestage { grid-area: stage; position: relative; aspect-ratio: 16 / 9; border-radius: 9px; overflow: hidden; background: #0b0b0c; border: 1px solid var(--hair); }
+.modevid { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.5s var(--ease); }
+.modevid.on { opacity: 1; }
+.modedesc { grid-area: desc; max-width: 520px; }
+.modeseg { grid-area: seg; overflow-x: auto; padding-bottom: 2px; }
+@media (prefers-reduced-motion: reduce) { .modestage { display: none; } .modepick { grid-template-columns: 1fr; grid-template-areas: "desc" "seg"; } }
+
+/* ---------- architecture diagrams ---------- */
+.arch { width: 100%; height: auto; display: block; overflow: visible; }
+.arch text { font-family: var(--font); }
+.arch .ao { fill: none; stroke: var(--hair-2); stroke-width: 1; }
+.arch .af { fill: var(--fg); opacity: 0.2; transition: y 0.6s var(--ease), height 0.6s var(--ease); }
+.arch .ac { fill: var(--hover); stroke: var(--hair); }
+.arch .al { fill: var(--fg2); font-size: 11px; }
+.arch .an { fill: var(--fg); font-size: 12px; font-weight: 600; }
+.arch .ah { fill: var(--fg3); font-size: 11px; }
+.arch .dimt { fill: var(--fg3); }
+.arch .off .ao, .arch .offo { stroke-dasharray: 3 4; opacity: 0.55; }
+.arch .ax { stroke: var(--hair); }
+.mini.specs { grid-template-columns: 150px 1fr; gap: 6px 14px; }
+.mini.specs dd { text-align: left; font-weight: 400; color: var(--fg2); }
+.mini.specs dt { color: var(--fg3); }
+.cap { color: var(--fg3); font-size: 12px; margin-top: 8px; }
+.legend-row { display: flex; gap: 16px; flex-wrap: wrap; color: var(--fg3); font-size: 12px; margin-top: 8px; }
+
+/* ---------- full-screen display tests ---------- */
+.fulltest { position: fixed; inset: 0; z-index: 200; background: #000; outline: none; overflow: hidden; }
+.fullhint { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); padding: 6px 12px; border-radius: 8px; font-size: 12px; color: #9a9a9a; background: rgba(0, 0, 0, 0.6); animation: hintout 0.4s 2.6s forwards; pointer-events: none; }
+@keyframes hintout { to { opacity: 0; } }
+.mbar { position: absolute; left: 0; width: 120px; height: 64px; margin-top: -32px; background: repeating-linear-gradient(90deg, #fff 0 12px, #111 12px 24px); will-change: transform; }
+.mfps { position: absolute; top: 16px; left: 16px; color: #8a8a8a; font: 12px var(--mono); }
+.meter { height: 8px; border-radius: 6px; background: var(--hair-2); overflow: hidden; position: relative; }
+.meter i { position: absolute; inset: 0 auto 0 0; background: var(--fg); border-radius: 6px; width: 0; transition: width 0.06s linear; }
+.meter b { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--warn); left: 0; }
+.field.sel { appearance: auto; padding-right: 4px; }
 
 /* ---------- toasts + dialog ---------- */
 .toasts { position: fixed; right: 18px; bottom: 16px; display: flex; flex-direction: column; gap: 8px; z-index: 50; align-items: flex-end; }
