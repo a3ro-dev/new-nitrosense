@@ -1,0 +1,14 @@
+# Nitro mode loops
+
+audience: the laptop's owner, switching performance modes in the Nitro app (assumed)
+believe: the mode really changed, and how hard the machine now pushes (assumed)
+mode: tool
+voice: none; silent loops under UI text
+
+## Deliverables
+- mode loops: one seamless 4 s loop per performance mode (whisper, eco, quiet, balanced, performance, ultimate), 640x360, played muted behind the mode picker in nitro-app
+- chip renders: still 3D renders of the CPU package and the GPU, for the CPU and GPU pages
+
+## Look
+Dark (#0b0b0c) like the app. One accent per mode, from calm to hot. A fan rotor whose speed and glow scale with the mode,
+in the spirit of NitroSense's mode animations, drawn from primitives (no Acer art).

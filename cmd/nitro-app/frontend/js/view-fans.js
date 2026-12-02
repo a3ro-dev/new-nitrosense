@@ -39,30 +39,72 @@
     };
   };
 
+  /* What each performance mode really sets (internal/core/profile.go). */
+  N.MODE_INFO = {
+    whisper: "Acer quiet, Windows best efficiency, dGPU clocks held to 1.2 GHz (that part needs admin). Quietest.",
+    eco: "Acer's battery mode and Windows best efficiency.",
+    quiet: "Acer quiet: lower CPU and GPU limits. Windows best efficiency.",
+    balanced: "Acer balanced and Windows balanced.",
+    performance: "Acer performance: the dGPU may draw 75 W. Windows best performance.",
+    turbo: "Acer turbo and Windows best performance.",
+    ultimate: "Acer performance on Windows' Ultimate Performance plan: the CPU never clocks down at idle.",
+  };
+
+  /* The mode picker, with the mode's loop (rendered with raea, assets/raea/modes.tsx) behind its name. */
   N.opModeSeg = function () {
-    const wrap = h("div", h("span.sk", { style: "width:260px;height:30px;border-radius:10px" }));
+    const vids = [0, 1].map(() => h("video.modevid", { muted: true, loop: true, playsinline: true, "aria-hidden": "true", preload: "auto" }));
+    vids.forEach((v) => (v.muted = true));
+    let front = 0, shown = null;
+    const show = (m) => {
+      if (!m || m === shown || N.reduced) return;
+      shown = m;
+      const next = vids[1 - front];
+      next.src = N.asset("media/modes/" + m + ".mp4");
+      next.play().catch(() => {});
+      next.classList.add("on");
+      vids[front].classList.remove("on");
+      front = 1 - front;
+    };
+    const stage = h("div.modestage", vids);
+    const desc = h("p.dim.small.modedesc");
+    const box = h("div.modeseg", h("span.sk", { style: "width:260px;height:30px;border-radius:10px" }));
+    const wrap = h("div.modepick", stage, desc, box);
     let seg = null, cur = null;
+    const paintDesc = () => (desc.textContent = N.MODE_INFO[cur] || "");
     N.api.operatingModes().then(
       (list) => {
-        if (!list || !list.length) return wrap.replaceChildren(h("span.dim", "This model has no performance modes."));
+        if (!list || !list.length) return box.replaceChildren(h("span.dim", "This model has no performance modes."));
         seg = N.seg(list.map((m) => ({ value: m, label: N.cap(m) })), cur, async (m) => {
           const prev = cur;
           cur = m;
           seg.set(m);
+          show(m);
+          paintDesc();
           try {
             await N.api.setOperatingMode(m);
             N.toast(N.cap(m) + " mode on", "ok");
           } catch (e) {
+            if (/ is on, but /.test(e.message)) return N.toast(N.cap(e.message), "warn", 7000); // the Acer part stuck
             cur = prev;
             seg.set(prev);
+            show(prev);
+            paintDesc();
             N.err("Couldn't change the mode.", e);
           }
         }, { label: "Performance mode" });
-        wrap.replaceChildren(seg.el);
+        box.replaceChildren(seg.el);
       },
-      () => wrap.replaceChildren(h("span.dim", "Couldn't read the performance modes."))
+      () => box.replaceChildren(h("span.dim", "Couldn't read the performance modes."))
     );
-    return { el: wrap, update(s) { cur = s.operating_mode; if (seg) seg.set(cur); } };
+    return {
+      el: wrap,
+      update(s) {
+        cur = s.operating_mode;
+        if (seg) seg.set(cur);
+        show(cur);
+        paintDesc();
+      },
+    };
   };
 
   /* ---- curve maths, mirroring internal/curve ---- */

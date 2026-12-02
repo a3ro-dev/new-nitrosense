@@ -1,6 +1,8 @@
 /* Helpers every screen shares: DOM, icons, formatting, toasts, dialogs, segmented control. */
 (function () {
   const N = (window.N = { views: {} });
+  /* Files shipped beside the page (media, vendor, worklets); the browser preview serves them from elsewhere. */
+  N.asset = (p) => (window.NITRO_BASE || "") + p;
 
   /* ---- DOM ---- */
   /* replaceChildren that takes nested arrays and skips null/false, like h() does. */
@@ -50,6 +52,10 @@
     check: '<path d="M20 6 9 17l-5-5"/>',
     play: '<path d="M7 5.5v13a.5.5 0 0 0 .76.43l10.4-6.5a.5.5 0 0 0 0-.86L7.76 5.07A.5.5 0 0 0 7 5.5Z"/>',
     reset: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
+    cpu: '<rect width="12" height="12" x="6" y="6" rx="1.5"/><path d="M10 10h4v4h-4zM9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/>',
+    display: '<rect width="20" height="13" x="2" y="3" rx="2"/><path d="M8 21h8M12 16v5"/>',
+    audio: '<path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>',
+    ports: '<path d="M7 4h10v6a5 5 0 0 1-10 0V4Z"/><path d="M10 4V1.5M14 4V1.5M12 15v7"/>',
   };
   N.icon = (name, size) =>
     h("span.ic", {
@@ -87,7 +93,7 @@
   /* ---- toasts ---- */
   N.toast = function (msg, type, ms) {
     const box = N.$("#toasts");
-    const t = h("div.toast", { role: type === "err" ? "alert" : "status" }, h("span.dot." + (type === "err" ? "crit" : type === "ok" ? "ok" : "idle")), h("span", msg));
+    const t = h("div.toast", { role: type === "err" ? "alert" : "status" }, h("span.dot." + (type === "err" ? "crit" : type === "ok" ? "ok" : type === "warn" ? "warn" : "idle")), h("span", msg));
     box.append(t);
     while (box.children.length > 3) box.firstChild.remove();
     const close = () => {
