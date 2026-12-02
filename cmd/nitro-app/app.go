@@ -528,8 +528,9 @@ func (a *App) Ports() ([]core.Port, error)       { return core.ReadPorts() }
 func (a *App) Audio() (core.AudioStatus, error)  { return core.ReadAudio() }
 func (a *App) OpenDTS(appID string) error        { return core.OpenDTS(appID) }
 
-// RestoreDTS asks Windows for elevation and runs Acer's DTS and Intel Smart Sound drivers in (see fix-dts.ps1).
-func (a *App) RestoreDTS() error { return core.RestoreDTS() }
+// RestoreAudio asks Windows for elevation and installs Acer's Intel Smart Sound and DTS drivers (see fix-audio.ps1):
+// that brings back the built-in mic and DTS:X Ultra.
+func (a *App) RestoreAudio() error { return core.RestoreAudio() }
 
 // OpenURL opens an https link in the default browser.
 func (a *App) OpenURL(u string) error {
@@ -539,3 +540,15 @@ func (a *App) OpenURL(u string) error {
 	runtime.BrowserOpenURL(a.ctx, u)
 	return nil
 }
+
+// GPULive is each adapter's load and memory from Windows' engine counters (the iGPU included).
+func (a *App) GPULive() ([]core.GPULoad, error) {
+	if _, err := a.CPULive(); err != nil { // collects the counters both read
+		return nil, err
+	}
+	a.cmu.Lock()
+	defer a.cmu.Unlock()
+	return a.cpuMon.ReadGPUs(), nil
+}
+
+func (a *App) SetRefreshRate(device string, hz int) error { return core.SetRefreshRate(device, hz) }
