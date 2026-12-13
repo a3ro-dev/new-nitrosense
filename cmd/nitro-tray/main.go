@@ -1,46 +1,58 @@
-// nitro-tray: system-tray front end for the NitroSense fan page.
+// nitro-tray: system-tray front end for Nitro fan control.
 // Tooltip shows live temps and RPM; the menu switches fan modes.
 package main
 
 import (
 	"fmt"
+	"os"
+	"runtime"
 	"time"
 
 	"fyne.io/systray"
-	"github.com/a3ro-dev/new-nitrosense/internal/ades"
-	"github.com/a3ro-dev/new-nitrosense/internal/curve"
+	"github.com/a3ro-dev/new-nitrosense/internal/core"
 )
 
 type mode struct {
 	label string
-	fan   ades.FanMode
-	pct   int  // fixed percent (ignored by the EC for auto/max)
-	curve bool // pct comes from the software curve instead
+	fan   string
+	pct   int
 	item  *systray.MenuItem
 }
 
-type setting struct {
-	fan ades.FanMode
-	pct int
+var svc core.Service
+
+func main() {
+	var err error
+	svc, err = core.New("")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "nitro-tray:", err)
+		os.Exit(1)
+	}
+	systray.Run(onReady, onExit)
 }
 
-var c = ades.New()
-
-func main() { systray.Run(onReady, onExit) }
-
-// onExit hands control back to the EC so the fans never stay pinned at a custom speed.
-func onExit() { c.SetFans(ades.FanAuto, 50, 50) }
+// onExit restores EC Auto (including from fixed Max/Custom modes) and closes the service.
+func onExit() {
+	if svc != nil {
+		_ = svc.SetFanMode(core.FanAuto, 0, 0)
+		_ = svc.Close()
+	}
+}
 
 func onReady() {
-	systray.SetIcon(icon())
+	if runtime.GOOS == "linux" {
+		systray.SetIcon(iconPNG)
+	} else {
+		systray.SetIcon(icon())
+	}
 	systray.SetTooltip("NitroSense tray")
 	modes := []*mode{
-		{label: "Auto", fan: ades.FanAuto, pct: 50},
-		{label: "Max", fan: ades.FanMax, pct: 100},
-		{label: "Curve", fan: ades.FanCustom, curve: true},
+		{label: "Auto", fan: core.FanAuto},
+		{label: "Max", fan: core.FanMax},
+		{label: "Curve", fan: core.FanCurve},
 	}
 	for _, p := range []int{30, 50, 70, 100} {
-		modes = append(modes, &mode{label: fmt.Sprintf("Custom %d%%", p), fan: ades.FanCustom, pct: p})
+		modes = append(modes, &mode{label: fmt.Sprintf("Custom %d%%", p), fan: core.FanCustom, pct: p})
 	}
 	picked := make(chan *mode)
 	for _, m := range modes {
@@ -50,7 +62,7 @@ func onReady() {
 				picked <- m
 			}
 		}()
-		if m.curve {
+		if m.fan == core.FanCurve {
 			systray.AddSeparator()
 		}
 	}
@@ -59,33 +71,23 @@ func onReady() {
 
 	go func() {
 		cur := modes[2] // curve is the default: EC auto stops the fans at idle
-		sent := setting{fan: -1}
-		step := func() {
-			m, err := c.Monitor()
+		refresh := func() {
+			s, err := svc.Snapshot()
 			if err != nil {
-				systray.SetTooltip("Acer service unreachable")
+				systray.SetTooltip("Hardware backend unreachable")
 				return
 			}
-			want, label := setting{cur.fan, cur.pct}, cur.label
-			if cur.curve {
-				// CPU_TEMPERATURE from the service is stuck at 25 on the ANV15-51, so use the hottest sensor.
-				hot, prev := max(m.CPUTemp, m.GPUTemp, m.SysTemp), -1
-				if sent.fan == ades.FanCustom {
-					prev = sent.pct
-				}
-				want.pct = curve.Hysteresis(prev, curve.Pct(curve.Default, hot), 5)
-				label = fmt.Sprintf("Curve %d%%", want.pct)
+			label := s.FanMode
+			if s.FanPct > 0 {
+				label = fmt.Sprintf("%s %d%%", s.FanMode, s.FanPct)
 			}
-			if want != sent {
-				if err := c.SetFans(want.fan, want.pct, want.pct); err != nil {
-					label = "set failed"
-				} else {
-					sent = want
-				}
+			cpu := "n/a"
+			if s.CPUTempValid {
+				cpu = fmt.Sprintf("%.0f°C", s.CPUTemp)
 			}
 			// Windows tooltips cap at 127 chars.
-			systray.SetTooltip(fmt.Sprintf("%s | CPU %.0f°C %d rpm | GPU %.0f°C %d rpm | SYS %.0f°C",
-				label, m.CPUTemp, m.CPUFanRPM, m.GPUTemp, m.GPUFanRPM, m.SysTemp))
+			systray.SetTooltip(fmt.Sprintf("%s | CPU %s %d rpm | GPU %.0f°C %d rpm | SYS %.0f°C",
+				label, cpu, s.CPUFanRPM, s.GPUTemp, s.GPUFanRPM, s.SysTemp))
 		}
 		pick := func(m *mode) {
 			cur = m
@@ -96,7 +98,11 @@ func onReady() {
 					o.item.Uncheck()
 				}
 			}
-			step()
+			if err := svc.SetFanMode(cur.fan, cur.pct, cur.pct); err != nil {
+				systray.SetTooltip("set failed: " + err.Error())
+				return
+			}
+			refresh()
 		}
 		pick(cur)
 		tick := time.NewTicker(2 * time.Second)
@@ -106,9 +112,9 @@ func onReady() {
 			case m := <-picked:
 				pick(m)
 			case <-tick.C:
-				step()
+				refresh()
 			case <-quit.ClickedCh:
-				systray.Quit() // onExit restores auto once this loop is no longer touching the fans
+				systray.Quit()
 				return
 			}
 		}

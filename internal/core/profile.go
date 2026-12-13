@@ -80,7 +80,11 @@ func (s *service) OperatingModes() ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	return availableProfiles(vals), nil
+	out := availableProfiles(vals)
+	if s.ades == nil {
+		out = slices.DeleteFunc(out, func(n string) bool { return n == "ultimate" })
+	}
+	return out, nil
 }
 
 // SetOperatingMode sets Acer's mode first (the part that moves the EC's limits), then the Windows side.
@@ -92,16 +96,23 @@ func (s *service) SetOperatingMode(mode string) error {
 		return err
 	}
 	p, ok := profileByName(mode)
-	if !ok || !slices.Contains(vals, p.acer) {
-		return fmt.Errorf("operating mode %q is not supported on this model (supported: %s)", mode, strings.Join(availableProfiles(vals), ", "))
+	if !ok || !slices.Contains(vals, p.acer) || (s.ades == nil && p.name == "ultimate") {
+		avail, _ := s.OperatingModes()
+		return fmt.Errorf("operating mode %q is not supported on this model (supported: %s)", mode, strings.Join(avail, ", "))
 	}
-	if err := s.ades.SetOperatingMode(p.acer); err != nil {
-		return err
+	if s.ades != nil {
+		if err := s.ades.SetOperatingMode(p.acer); err != nil {
+			return err
+		}
+	} else {
+		if err := setLinuxOperatingMode(p.acer); err != nil {
+			return err
+		}
 	}
 	prev, _ := s.profile.Load().(string)
 	s.profile.Store(p.name)
 	var errs []string
-	if err := applyWindowsPower(p); err != nil {
+	if err := applyOSPower(p); err != nil {
 		errs = append(errs, err.Error())
 	}
 	if err := s.applyGPUCap(prev, p); err != nil {

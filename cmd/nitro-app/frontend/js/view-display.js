@@ -68,7 +68,7 @@
       const scr = h("section.panel.c7", { "aria-label": "Screen" }, h("div.hd", h("h2", "Screen")), body);
 
       const hzBox = h("div", h("span.sk", { style: "width:200px;height:30px" }));
-      const hzNote = h("p.dim.small", { style: "margin-top:8px" }, "Lower refresh rates save battery. Windows keeps the choice.");
+      const hzNote = h("p.dim.small", { style: "margin-top:8px" }, N.isLinux ? "Lower refresh rates save battery." : "Lower refresh rates save battery. Windows keeps the choice.");
       const rate = h("section.panel.c5", { "aria-label": "Refresh rate" }, h("div.hd", h("h2", "Refresh rate")), hzBox, hzNote);
 
       const mOut = h("div.stat3", h("div.s", h("div.l", "Measured"), h("div.big", "—")), h("div.s", h("div.l", "Frame-time jitter"), h("div.big", "—")), h("div.s", h("div.l", "Late frames"), h("div.big", "—")));
@@ -137,7 +137,7 @@
           ["Fastest", `${d.max_hz} Hz`],
           ["Connected by", p.connection === "internal" ? "Internal (eDP)" : p.connection],
           ["Driven by", d.adapter],
-          ["Brightness", p.brightness >= 0 ? p.brightness + "%" : "not adjustable from Windows"],
+          ["Brightness", p.brightness >= 0 ? p.brightness + "%" : N.isLinux ? "not adjustable" : "not adjustable from Windows"],
           ["Other screens", displays.length > 1 ? displays.filter((x) => x !== d).map((x) => `${x.monitor} ${x.current.w}×${x.current.h} @ ${x.current.hz} Hz`).join("; ") : "none"],
         ];
         body.replaceChildren(N.specList(rows));

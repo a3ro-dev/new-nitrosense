@@ -9,8 +9,9 @@ import (
 
 // Backend names accepted by New.
 const (
-	BackendADES = "ades" // Acer's AcerAgentService over local TCP; no admin needed (default)
-	BackendWMI  = "wmi"  // root\WMI AcerGamingFunction directly; needs an elevated process
+	BackendADES  = "ades"  // Acer's AcerAgentService over local TCP; no admin needed (default on Windows)
+	BackendWMI   = "wmi"   // root\WMI AcerGamingFunction directly; needs an elevated process
+	BackendLinux = "linux" // Linux acer_wmi hwmon + platform_profile sysfs (default on Linux)
 )
 
 // reading is what the fan logic and Snapshot need, whichever backend produced it.
@@ -19,9 +20,10 @@ type reading struct {
 	CPUFanRPM, GPUFanRPM      int
 	Mode                      ades.FanMode // outside 0..2 when the EC reported a mode we do not know
 	CPUPct                    int          // commanded custom percent, 0 when unknown
-	CPUUsage, GPUUsage        float64      // only the ades backend has them
+	CPUUsage, GPUUsage        float64      // only the ades/linux backends have them
 	RAMUsage                  float64
 	HaveUsage                 bool
+	OpMode                    string // Linux backend supplies operating mode directly
 }
 
 type backend interface {
@@ -31,13 +33,18 @@ type backend interface {
 }
 
 func newBackend(name string) (backend, error) {
+	if name == "" {
+		name = defaultBackend()
+	}
 	switch name {
-	case "", BackendADES:
+	case BackendADES:
 		return adesBackend{ades.New()}, nil
 	case BackendWMI:
 		return newWMIBackend()
+	case BackendLinux:
+		return newLinuxBackend()
 	}
-	return nil, fmt.Errorf("unknown backend %q (want %s or %s)", name, BackendWMI, BackendADES)
+	return nil, fmt.Errorf("unknown backend %q (want %s, %s or %s)", name, BackendWMI, BackendADES, BackendLinux)
 }
 
 type adesBackend struct{ c *ades.Client }

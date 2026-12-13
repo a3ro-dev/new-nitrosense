@@ -1,6 +1,7 @@
 package core
 
 import (
+	"runtime"
 	"time"
 
 	"github.com/a3ro-dev/new-nitrosense/internal/cpusensor"
@@ -81,6 +82,9 @@ func (s *service) cpuSourceCheck(r reading) Check {
 	s.cpuTried = time.Time{} // diagnose should retry the driver now, not in 30 s
 	s.cpuMu.Unlock()
 	if c := s.cpuNow(r); c.valid && s.cpuActive() {
+		if runtime.GOOS == "linux" {
+			return chk("thermals", "CPU temp source", ok, "real package temperature from coretemp: %.0f°C, %d cores, %.1f W", c.temp, len(c.cores), c.powerW)
+		}
 		return chk("thermals", "CPU temp source", ok, "real package temperature from MSRs via PawnIO: %.0f°C, %d cores, %.1f W", c.temp, len(c.cores), c.powerW)
 	}
 	s.cpuMu.Lock()
@@ -89,6 +93,8 @@ func (s *service) cpuSourceCheck(r reading) Check {
 	switch {
 	case err == nil:
 		return chk("thermals", "CPU temp source", warn, "no MSR sensor; using the EC value (%.0f°C), which is not trusted until it is seen moving", r.CPUTemp)
+	case runtime.GOOS == "linux":
+		return chk("thermals", "CPU temp source", warn, "%v; fan control uses GPU/system sensors", err)
 	case !isAdmin():
 		return chk("thermals", "CPU temp source", warn, "not elevated, so PawnIO cannot be opened (%v); fan control ignores the EC's frozen CPU temperature and uses GPU/system sensors", err)
 	}

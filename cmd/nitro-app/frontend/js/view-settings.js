@@ -27,13 +27,13 @@
       const quit = h("button.btn", {
         type: "button",
         onclick: async () => {
-          if (await N.confirm({ title: "Quit Nitro?", body: "The fans go back to Auto. The NitroSense key opens Nitro again.", ok: "Quit" })) N.api.quit().catch((e) => N.err("Couldn't quit.", e));
+          if (await N.confirm({ title: "Quit Nitro?", body: N.isLinux ? "The fans go back to Auto." : "The fans go back to Auto. The NitroSense key opens Nitro again.", ok: "Quit" })) N.api.quit().catch((e) => N.err("Couldn't quit.", e));
         },
       }, "Quit");
       root.append(
         N.page("Settings"),
         h("div", { style: "display:grid;gap:12px;max-width:720px" },
-          h("section.panel", row("Theme", "System follows Windows.", themeSeg.el), row("Start minimised", "Open to the tray instead of showing the window.", mini)),
+          h("section.panel", row("Theme", N.isLinux ? "System follows your desktop theme." : "System follows Windows.", themeSeg.el), row("Start minimised", "Open to the tray instead of showing the window.", mini)),
           h("section.panel",
             row("Quit Nitro", "Closing the window keeps your fan mode running. Quitting hands the fans back to the firmware.", quit),
             row("Version", "", h("span.dim", S.info.version || "dev")))));

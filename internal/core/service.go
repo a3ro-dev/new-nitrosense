@@ -52,13 +52,20 @@ type service struct {
 	bat      batteryCache
 }
 
-// New connects a Service to the hardware. backend is "ades" (default) or "wmi" (needs admin).
+// New connects a Service to the hardware. backend defaults to "ades" on Windows and "linux" on Linux.
 func New(backend string) (Service, error) {
+	if backend == "" {
+		backend = defaultBackend()
+	}
 	be, err := newBackend(backend)
 	if err != nil {
 		return nil, err
 	}
-	s := newService(be, ades.New())
+	var a *ades.Client
+	if backend != BackendLinux {
+		a = ades.New()
+	}
+	s := newService(be, a)
 	s.openCPU = func() (cpuSource, error) {
 		c, err := cpusensor.Open()
 		if err != nil {
@@ -91,7 +98,7 @@ func (s *service) Snapshot() (Snapshot, error) {
 	if err != nil {
 		return Snapshot{}, err
 	}
-	if !r.HaveUsage { // the wmi backend has no load numbers; borrow them from the service if it is up
+	if !r.HaveUsage && s.ades != nil { // the wmi backend has no load numbers; borrow them from the service if it is up
 		if m, err := s.ades.Monitor(); err == nil {
 			r.CPUUsage, r.GPUUsage, r.RAMUsage, r.HaveUsage = m.CPUUsage, m.GPUUsage, m.RAMUsage, true
 		}
@@ -109,9 +116,18 @@ func (s *service) Snapshot() (Snapshot, error) {
 	} else if r.Mode == ades.FanCustom {
 		snap.FanPct = r.CPUPct
 	}
-	if m, err := s.ades.OperatingMode(); err == nil {
+	if s.ades != nil {
+		if m, err := s.ades.OperatingMode(); err == nil {
+			last, _ := s.profile.Load().(string)
+			snap.OperatingMode = profileName(m, last, m == ades.OpExtreme && ultimateActive())
+		}
+	} else if r.OpMode != "" {
 		last, _ := s.profile.Load().(string)
-		snap.OperatingMode = profileName(m, last, m == ades.OpExtreme && ultimateActive())
+		if p, ok := profileByName(last); ok && opNames[p.acer] == r.OpMode {
+			snap.OperatingMode = p.name
+		} else {
+			snap.OperatingMode = r.OpMode
+		}
 	}
 	return snap, nil
 }
@@ -153,7 +169,13 @@ func (s *service) supportedOps() ([]int, error) {
 	s.opMu.Lock()
 	defer s.opMu.Unlock()
 	if s.opModes == nil {
-		v, err := s.ades.SupportedOperatingModes()
+		var v []int
+		var err error
+		if s.ades != nil {
+			v, err = s.ades.SupportedOperatingModes()
+		} else {
+			v, err = linuxSupportedOps()
+		}
 		if err != nil {
 			return nil, err
 		}

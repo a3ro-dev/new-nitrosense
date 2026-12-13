@@ -1,6 +1,7 @@
 /* Shell: title bar, sidebar, router, theme, boot. */
 (function () {
   const N = window.N, h = N.h, S = N.store;
+  N.isLinux = /linux/i.test(navigator.platform || navigator.userAgent);
 
   const NAV = [
     ["overview", "Overview", "overview"],
@@ -125,7 +126,9 @@
     if (info) {
       S.info = info;
       devChip.hidden = !info.dev;
+      if (info.os) N.isLinux = info.os === "linux";
       document.documentElement.classList.toggle("native", !info.browser);
+      document.documentElement.classList.toggle("linux", N.isLinux);
     }
     N.applyTheme();
     N.onEvent("snapshot", (s) => S.push(s));

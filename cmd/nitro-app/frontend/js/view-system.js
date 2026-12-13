@@ -10,7 +10,7 @@
       let dead = false, info = null;
 
       /* device */
-      const rows = [["model", "Model", 1], ["serial", "Serial number", 1], ["snid", "SNID", 1], ["bios", "BIOS", 1], ["cpu", "Processor"], ["gpu", "Graphics"], ["ram_mb", "Memory"], ["os", "Windows"]];
+      const rows = [["model", "Model", 1], ["serial", "Serial number", 1], ["snid", "SNID", 1], ["bios", "BIOS", 1], ["cpu", "Processor"], ["gpu", "Graphics"], ["ram_mb", "Memory"], ["os", N.isLinux ? "Linux" : "Windows"]];
       const cells = {};
       const val = (k) => (!info ? "" : k === "ram_mb" ? N.mb(info.ram_mb) : info[k] || "—");
       const kv = h("div.kv", rows.map(([k, label, copy]) => {
@@ -26,11 +26,11 @@
         if (await N.copy(rows.map(([k, l]) => `${l}: ${val(k)}`).join("\n"))) N.toast("Device details copied", "ok", 1600);
         else N.err("Couldn't copy to the clipboard.");
       } }, N.icon("copy", 13), "Copy all");
-      const dev = h("section.panel.c5", h("div.hd", h("h2", "Device"), h("div.grow"), copyAll), kv);
+      const dev = h("section.panel." + (N.isLinux ? "c12" : "c5"), h("div.hd", h("h2", "Device"), h("div.grow"), copyAll), kv);
 
-      /* switches */
+      /* switches (Windows AcerAgentService only) */
       const swBody = h("div", h("span.sk", { style: "width:100%;height:60px" }));
-      const sw = h("section.panel.c7", h("div.hd", h("h2", "NitroSense settings"), h("span.sub", "Only the ones this laptop answers")), swBody);
+      const sw = !N.isLinux && h("section.panel.c7", h("div.hd", h("h2", "NitroSense settings"), h("span.sub", "Only the ones this laptop answers")), swBody);
 
       /* diagnostics */
       const out = h("div");
@@ -38,7 +38,7 @@
       const run = h("button.btn.sm", { type: "button", onclick: go }, N.icon("play", 12), "Run checks");
       const diag = h("section.panel.c12", h("div.hd", h("h2", "Diagnostics"), sum, h("div.grow"), run), out);
 
-      root.append(N.page("System"), h("div.grid", dev, sw, diag));
+      root.append(N.page("System"), N.isLinux ? h("div.grid", dev, diag) : h("div.grid", dev, sw, diag));
 
       N.api.deviceInfo().then(
         (d) => {
@@ -53,7 +53,7 @@
         }
       );
 
-      N.api.toggles().then(
+      if (!N.isLinux) N.api.toggles().then(
         (list) => {
           if (dead) return;
           if (!list || !list.length) return swBody.replaceChildren(h("p.empty", "This model answers none of them."));
@@ -107,7 +107,7 @@
       if (lastList) {
         render(lastList);
         run.replaceChildren(N.icon("play", 12), "Run again");
-      } else out.append(h("p.empty", "Checks fans, thermals, battery, storage, drivers and the Acer services. Nothing runs until you press the button."));
+      } else out.append(h("p.empty", N.isLinux ? "Checks fans, thermals, battery, storage, memory, GPU and kernel drivers. Nothing runs until you press the button." : "Checks fans, thermals, battery, storage, drivers and the Acer services. Nothing runs until you press the button."));
       return { destroy: () => (dead = true) };
     },
   };

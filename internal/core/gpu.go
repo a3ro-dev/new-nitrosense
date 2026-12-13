@@ -141,6 +141,9 @@ func smiProcs(smi string) []GPUProcess {
 
 // gpuModeSupported asks the service once whether this model has a MUX switch.
 func (s *service) gpuModeSupported() bool {
+	if s.ades == nil {
+		return false
+	}
 	s.gpuMu.Lock()
 	defer s.gpuMu.Unlock()
 	if s.gpuMux == 0 {
@@ -199,13 +202,6 @@ func (s *service) GPUAwake() (bool, error) {
 		return false, err
 	}
 	return d != dstateD3, nil
-}
-
-func needAdmin(what string) error {
-	if !isAdmin() {
-		return fmt.Errorf("%s needs an elevated process: restart this program as Administrator", what)
-	}
-	return nil
 }
 
 // smiWrite runs one nvidia-smi write and turns its output into a clear error.
@@ -271,8 +267,12 @@ func (s *service) SetGPUMode(mode string) error {
 }
 
 // protected processes are never killed, whatever their GPU use.
-var protected = map[string]bool{"system": true, "csrss.exe": true, "wininit.exe": true, "winlogon.exe": true,
-	"services.exe": true, "lsass.exe": true, "dwm.exe": true, "smss.exe": true}
+var protected = map[string]bool{
+	"system": true, "csrss.exe": true, "wininit.exe": true, "winlogon.exe": true,
+	"services.exe": true, "lsass.exe": true, "dwm.exe": true, "smss.exe": true,
+	"systemd": true, "init": true, "xorg": true, "xwayland": true,
+	"hyprland": true, "kwin_wayland": true, "gnome-shell": true, "sway": true,
+}
 
 func (s *service) KillGPUProcess(pid int) error {
 	g, err := s.GPU()

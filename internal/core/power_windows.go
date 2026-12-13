@@ -99,9 +99,9 @@ func ultimateActive() bool {
 	return err == nil && ultimatePlans()[cur]
 }
 
-// applyWindowsPower puts Windows on the profile's plan, and for the Balanced plan its power mode. Power modes
+// applyOSPower puts Windows on the profile's plan, and for the Balanced plan its power mode. Power modes
 // only exist on the Balanced plan, so every profile but ultimate goes back to it.
-func applyWindowsPower(p profile) error {
+func applyOSPower(p profile) error {
 	if p.plan == "ultimate" {
 		g, err := ultimatePlan()
 		if err != nil {
