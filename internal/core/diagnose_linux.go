@@ -3,6 +3,7 @@
 package core
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -23,20 +24,53 @@ func (s *service) Diagnose() ([]Check, error) {
 
 func linuxStorageChecks() []Check {
 	var cs []Check
-	devs, _ := filepath.Glob("/sys/class/nvme/nvme*")
-	for _, d := range devs {
-		model := readTrim(filepath.Join(d, "model"))
-		if model == "" {
-			model = filepath.Base(d)
-		}
-		state := readTrim(filepath.Join(d, "state"))
+	drives := readNVMeHealth()
+	for _, h := range drives {
 		st := ok
-		if state != "live" && state != "" {
+		if h.State != "live" && h.State != "" {
 			st = warn
 		}
-		cs = append(cs, chk("storage", model, st, "NVMe state: %s", state))
+		if len(h.CriticalWarn) > 0 {
+			st = fail
+		}
+		parts := []string{"NVMe " + h.State}
+		if h.State == "" {
+			parts[0] = "NVMe"
+		}
+		if link := nvmeLinkText(h); link != "" {
+			parts = append(parts, link)
+		}
+		if h.TempC > 0 {
+			parts = append(parts, fmt.Sprintf("%d°C", h.TempC))
+		}
+		if h.HasSMART && h.PowerOnHours > 0 {
+			parts = append(parts, fmt.Sprintf("%d hrs", h.PowerOnHours))
+		}
+		if len(h.CriticalWarn) > 0 {
+			parts = append(parts, "warning: "+strings.Join(h.CriticalWarn, ","))
+		}
+		cs = append(cs, chk("storage", h.Model, st, "%s", strings.Join(parts, " · ")))
+
+		if h.HasSMART {
+			wearSt := ok
+			switch {
+			case len(h.CriticalWarn) > 0 || h.PercentUsed >= 90 || (h.SpareThresh > 0 && h.AvailSpare <= h.SpareThresh):
+				wearSt = fail
+			case h.PercentUsed >= 70:
+				wearSt = warn
+			}
+			cs = append(cs, chk("storage", "SSD health", wearSt, "%d%% remaining (%d%% worn) · %d%% spare",
+				nvmeHealthPct(h), h.PercentUsed, h.AvailSpare))
+
+			errSt := ok
+			if h.MediaErrors > 0 {
+				errSt = warn
+			}
+			cs = append(cs, chk("storage", "SSD endurance", errSt, "%.1f TBW written · %.1f TB read · %d media errors",
+				float64(h.BytesWritten)/1e12, float64(h.BytesRead)/1e12, h.MediaErrors))
+		}
 	}
-	if len(devs) == 0 {
+	if len(drives) == 0 {
 		cs = append(cs, chk("storage", "NVMe devices", skip, "none reported"))
 	}
 	var stat syscall.Statfs_t

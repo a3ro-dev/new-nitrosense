@@ -534,17 +534,20 @@ func ReadPorts() ([]Port, error) {
 	}
 
 	// NVMe storage devices.
-	nvmes, _ := filepath.Glob("/sys/class/nvme/nvme*")
-	for _, nv := range nvmes {
-		model := readTrim(filepath.Join(nv, "model"))
-		if model == "" {
-			model = filepath.Base(nv)
-		}
+	for _, nv := range readNVMeHealth() {
 		st := "ok"
-		if readTrim(filepath.Join(nv, "state")) != "live" {
+		if nv.State != "live" && nv.State != "" {
 			st = "warn"
 		}
-		ports = append(ports, Port{Group: "storage", Name: model, Status: st, Detail: "NVMe"})
+		if nv.HasSMART {
+			switch {
+			case len(nv.CriticalWarn) > 0 || nv.PercentUsed >= 90 || (nv.SpareThresh > 0 && nv.AvailSpare <= nv.SpareThresh):
+				st = "fail"
+			case nv.PercentUsed >= 70 || nv.MediaErrors > 0:
+				st = "warn"
+			}
+		}
+		ports = append(ports, Port{Group: "storage", Name: nv.Model, Status: st, Detail: formatNVMePortDetail(nv)})
 	}
 
 	return ports, nil
