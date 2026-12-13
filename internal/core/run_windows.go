@@ -3,6 +3,7 @@
 package core
 
 import (
+	"fmt"
 	"os/exec"
 	"syscall"
 
@@ -15,3 +16,12 @@ func hide(c *exec.Cmd) {
 }
 
 func isAdmin() bool { return windows.GetCurrentProcessToken().IsElevated() }
+
+func defaultBackend() string { return BackendADES }
+
+func needAdmin(what string) error {
+	if !isAdmin() {
+		return fmt.Errorf("%s needs an elevated process: restart this program as Administrator", what)
+	}
+	return nil
+}

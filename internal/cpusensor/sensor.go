@@ -30,7 +30,19 @@ const (
 	minWindow   = 100 * time.Millisecond // shortest energy window worth dividing by
 )
 
+type reader interface {
+	Read() (Reading, error)
+	Close() error
+}
+
 type Sensor struct {
+	src reader
+}
+
+func (s *Sensor) Read() (Reading, error) { return s.src.Read() }
+func (s *Sensor) Close() error           { return s.src.Close() }
+
+type msrSource struct {
 	m     msrReader
 	tjmax float64
 	unitJ float64 // 0 when RAPL is unreadable
@@ -47,7 +59,7 @@ func newSensor(m msrReader) (*Sensor, error) {
 	if len(cores) == 0 {
 		return nil, fmt.Errorf("%w: no CPU cores found", ErrUnavailable)
 	}
-	s := &Sensor{m: m, tjmax: 100} // 100°C when the MSR reads 0, as other monitors do
+	s := &msrSource{m: m, tjmax: 100} // 100°C when the MSR reads 0, as other monitors do
 	if v, err := m.ReadMSR(cores[0], msrTempTarget); err == nil && TjMax(v) > 0 {
 		s.tjmax = TjMax(v)
 	}
@@ -60,11 +72,11 @@ func newSensor(m msrReader) (*Sensor, error) {
 		return nil, err
 	}
 	s.lastRead = time.Time{} // the validation sample has a ms-wide power window; never serve it from cache
-	return s, nil
+	return &Sensor{src: s}, nil
 }
 
 // Read returns the latest sample. The first call after open waits ~100 ms so power is known.
-func (s *Sensor) Read() (Reading, error) {
+func (s *msrSource) Read() (Reading, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.lastRead.IsZero() && time.Since(s.lastRead) < minInterval {
@@ -82,14 +94,14 @@ func (s *Sensor) Read() (Reading, error) {
 	return r, nil
 }
 
-func (s *Sensor) copy() Reading {
+func (s *msrSource) copy() Reading {
 	r := s.last
 	r.CoreC = slices.Clone(r.CoreC)
 	return r
 }
 
 // sample reads everything; s.mu must be held (or the sensor not yet shared).
-func (s *Sensor) sample() (Reading, error) {
+func (s *msrSource) sample() (Reading, error) {
 	cores := s.m.Cores()
 	var r Reading
 	for _, cpu := range cores {
@@ -121,4 +133,4 @@ func (s *Sensor) sample() (Reading, error) {
 	return s.copy(), nil
 }
 
-func (s *Sensor) Close() error { return s.m.Close() }
+func (s *msrSource) Close() error { return s.m.Close() }

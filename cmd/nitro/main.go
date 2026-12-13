@@ -14,7 +14,7 @@ import (
 	"github.com/a3ro-dev/new-nitrosense/internal/mcpserver"
 )
 
-const usage = `usage: nitro [--backend wmi|ades] <command>   (default ades; wmi needs an elevated terminal)
+const usage = `usage: nitro [--backend linux|wmi|ades] <command>   (default: linux on Linux, ades on Windows)
   nitro status                 temps, fan RPM, fan mode, operating mode
   nitro watch                  status every 2s
   nitro fan auto|max           EC modes (auto stops fans at idle)
@@ -75,9 +75,9 @@ func main() {
 	}
 }
 
-// splitBackend pulls --backend X / --backend=X out of args (anywhere) and defaults to ades.
+// splitBackend pulls --backend X / --backend=X out of args (anywhere) and defaults to "".
 func splitBackend(in []string) (string, []string) {
-	name, out := core.BackendADES, []string{}
+	name, out := "", []string{}
 	for i := 0; i < len(in); i++ {
 		switch a := in[i]; {
 		case a == "--backend" && i+1 < len(in):

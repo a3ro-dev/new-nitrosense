@@ -126,6 +126,7 @@
       S.info = info;
       devChip.hidden = !info.dev;
       document.documentElement.classList.toggle("native", !info.browser);
+      document.documentElement.classList.toggle("linux", /linux/i.test(navigator.platform || navigator.userAgent));
     }
     N.applyTheme();
     N.onEvent("snapshot", (s) => S.push(s));

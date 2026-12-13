@@ -78,9 +78,10 @@ body {
   font-variant-numeric: tabular-nums;
   text-rendering: optimizeLegibility;
 }
-/* Inside the real window the Mica backdrop shows through; in a browser we paint our own. */
-html.native body { background: transparent; }
-html:not(.native) body {
+/* Inside the real Windows window the Mica backdrop shows through; on Linux and in a browser we paint our own. */
+html.native:not(.linux) body { background: transparent; }
+html:not(.native) body,
+html.native.linux body {
   background: radial-gradient(900px 500px at 70% -10%, var(--bg-glow), transparent 70%), var(--bg);
 }
 button, input, select { font: inherit; color: inherit; }

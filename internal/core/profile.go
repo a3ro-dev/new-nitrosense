@@ -95,13 +95,19 @@ func (s *service) SetOperatingMode(mode string) error {
 	if !ok || !slices.Contains(vals, p.acer) {
 		return fmt.Errorf("operating mode %q is not supported on this model (supported: %s)", mode, strings.Join(availableProfiles(vals), ", "))
 	}
-	if err := s.ades.SetOperatingMode(p.acer); err != nil {
-		return err
+	if s.ades != nil {
+		if err := s.ades.SetOperatingMode(p.acer); err != nil {
+			return err
+		}
+	} else {
+		if err := setLinuxOperatingMode(p.acer); err != nil {
+			return err
+		}
 	}
 	prev, _ := s.profile.Load().(string)
 	s.profile.Store(p.name)
 	var errs []string
-	if err := applyWindowsPower(p); err != nil {
+	if err := applyOSPower(p); err != nil {
 		errs = append(errs, err.Error())
 	}
 	if err := s.applyGPUCap(prev, p); err != nil {
