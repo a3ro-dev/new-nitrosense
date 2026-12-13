@@ -145,10 +145,10 @@
           if (!ig || dead) return;
           if (!iArch) {
             const sp = N.specFor("igpu", ig.name);
-            if (!sp) return iBody.replaceChildren(h("p.lead", `${ig.name}: ${N.int(ig.util)}% busy, ${N.mb(ig.shared_mb)} of shared memory.`));
+            if (!sp) return iBody.replaceChildren(h("p.lead", ig.shared_mb ? `${ig.name}: ${N.int(ig.util)}% busy, ${N.mb(ig.shared_mb)} of shared memory.` : `${ig.name}: ${N.int(ig.util)}% active frequency.`));
             iArch = N.archIGPU(sp);
             iBody.replaceChildren(iArch.el, h("div.split", { style: "margin-top:12px" }, N.specList([["Name", sp.name], ["Clock", sp.clock], ["Outputs", sp.out]]), N.specList([["Media", sp.media], ["APIs", sp.api]])),
-              h("p.cap", `${sp.active * sp.euPer} of ${sp.slices * sp.euPer} execution units are enabled on this model. Load is Windows' per-engine counter, as in Task Manager.`));
+              h("p.cap", N.isLinux ? `${sp.active * sp.euPer} of ${sp.slices * sp.euPer} execution units are enabled on this model. Load is estimated from active GT frequency.` : `${sp.active * sp.euPer} of ${sp.slices * sp.euPer} execution units are enabled on this model. Load is Windows' per-engine counter, as in Task Manager.`));
           }
           iArch.update(ig);
         } catch (e) {

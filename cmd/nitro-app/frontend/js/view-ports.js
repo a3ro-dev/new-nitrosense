@@ -16,7 +16,7 @@
       const out = h("div", h("span.sk", { style: "width:100%;height:220px" }));
       const log = h("div.events");
       const scan = h("button.btn.sm", { type: "button", onclick: () => run(true) }, N.icon("reset", 12), "Rescan");
-      const main = h("section.panel.c8", { "aria-label": "Ports" }, h("div.hd", h("h2", "What Windows sees"), sum, h("div.grow"), scan), out);
+      const main = h("section.panel.c8", { "aria-label": "Ports" }, h("div.hd", h("h2", N.isLinux ? "What the kernel sees" : "What Windows sees"), sum, h("div.grow"), scan), out);
       const side = h("section.panel.c4", { "aria-label": "Port test" }, h("div.hd", h("h2", "Port test")),
         h("p.lead", "Plug a mouse, a drive or a phone into each port in turn. It shows up here within a few seconds; a port that never shows anything is dead or disabled."),
         h("div.rule"), h("div.hd", h("h2", "Changes"), h("span.sub", "while this page is open")), log);

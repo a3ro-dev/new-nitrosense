@@ -64,7 +64,7 @@
         const row = (n, v, dim) => h("div.row", h("div.t", h("b", n)), h("span" + (dim ? ".dim" : ""), v));
         dBody.replaceChildren(
           row("dGPU", g ? (g.awake ? N.f1(g.power_w) + " W" : "Asleep") : "—", !g || !g.awake),
-          row("CPU package", cpuW ? N.f1(s.cpu_power_w) + " W" : "Unavailable", !cpuW),
+          row("CPU package", cpuW ? N.f1(s.cpu_power_w) + " W" : (N.isLinux ? "Root only (RAPL)" : "Unavailable"), !cpuW),
           row("CPU load", s ? N.int(s.cpu_usage) + "%" : "—"),
           row("Source", b.ac_online ? "Plugged in" : "Battery"));
       }

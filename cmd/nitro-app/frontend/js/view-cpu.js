@@ -74,6 +74,8 @@
         cT.v.replaceChildren(s.cpu_temp_valid ? [N.int(s.cpu_temp), h("small", " °C")] : "—");
         tempNote.textContent = s.cpu_temp_valid
           ? (s.cpu_core_temps || []).length ? "Per-core temperatures: " + s.cpu_core_temps.map((t) => N.int(t) + "°").join(" ") : ""
+          : N.isLinux
+          ? "Temperature comes from Linux coretemp hwmon; package power uses Intel RAPL (root-readable only)."
           : "Temperature and power come from the CPU's own sensors, which need the app running as administrator with PawnIO installed. The laptop's firmware reports a frozen 25 °C.";
       }
 

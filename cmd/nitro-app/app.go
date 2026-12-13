@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	goruntime "runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -272,11 +273,12 @@ func (a *App) sampleBattery() {
 type Info struct {
 	Version string `json:"version"`
 	Dev     bool   `json:"dev"` // running on the demo service (--dev-fake)
+	OS      string `json:"os"`  // runtime.GOOS: "windows", "linux", ...
 }
 
 // --- bound methods (what the frontend calls) ---
 
-func (a *App) Info() Info { return Info{Version: version, Dev: a.dev} }
+func (a *App) Info() Info { return Info{Version: version, Dev: a.dev, OS: goruntime.GOOS} }
 
 // History is the last 30 minutes of snapshots, oldest first.
 func (a *App) History() []core.Snapshot {

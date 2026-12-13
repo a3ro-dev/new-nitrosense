@@ -126,26 +126,26 @@
         setTimeout(() => rec.state === "recording" && rec.stop(), 5000);
       }
       micSel.onchange = openMic;
-      const mic = h("section.panel.c7", { "aria-label": "Microphone test" }, h("div.hd", h("h2", "Microphone test"), h("div.grow"), recBtn), micSel,
+      const mic = h("section.panel." + (N.isLinux ? "c6" : "c7"), { "aria-label": "Microphone test" }, h("div.hd", h("h2", "Microphone test"), h("div.grow"), recBtn), micSel,
         h("div", { style: "margin-top:12px" }, mMic.el), micInfo,
-        h("p.dim.small", { style: "margin-top:8px" }, "The raw signal, with Windows' own processing off. Stay quiet for a few seconds to read the noise floor; below −60 dB is a quiet room."));
+        h("p.dim.small", { style: "margin-top:8px" }, N.isLinux ? "The raw signal, with OS processing off. Stay quiet for a few seconds to read the noise floor; below −60 dB is a quiet room." : "The raw signal, with Windows' own processing off. Stay quiet for a few seconds to read the noise floor; below −60 dB is a quiet room."));
 
-      /* ---- DTS ---- */
+      /* ---- DTS (Windows only) ---- */
       const dtsBody = h("div", h("span.sk", { style: "width:100%;height:90px" }));
-      const dts = h("section.panel.c5", { "aria-label": "DTS:X Ultra" }, h("div.hd", h("h2", "DTS:X Ultra")), dtsBody);
+      const dts = !N.isLinux && h("section.panel.c5", { "aria-label": "DTS:X Ultra" }, h("div.hd", h("h2", "DTS:X Ultra")), dtsBody);
 
       /* ---- devices ---- */
       const devBody = h("div", h("span.sk", { style: "width:100%;height:80px" }));
-      const devP = h("section.panel.c12", { "aria-label": "Audio devices" }, h("div.hd", h("h2", "Audio devices"), h("span.sub", "as Windows sees them")), devBody);
+      const devP = h("section.panel." + (N.isLinux ? "c6" : "c12"), { "aria-label": "Audio devices" }, h("div.hd", h("h2", "Audio devices"), h("span.sub", N.isLinux ? "as PipeWire / ALSA sees them" : "as Windows sees them")), devBody);
 
-      root.append(N.page("Audio"), h("div.grid", clean, dts, mic, spk, devP));
+      root.append(N.page("Audio"), N.isLinux ? h("div.grid", clean, spk, mic, devP) : h("div.grid", clean, dts, mic, spk, devP));
 
       async function unlock() {
         try {
           await D.unlock();
           await loadDevices();
         } catch (e) {
-          N.err("Windows didn't allow the microphone.", e);
+          N.err(N.isLinux ? "Couldn't access the microphone." : "Windows didn't allow the microphone.", e);
         }
       }
       async function loadDevices() {
@@ -171,11 +171,12 @@
         const driver = out && (out.label.match(/\(([^)]+)\)\s*$/) || [])[1];
         const partner = driver && devs.inputs.find((d) => d.label.includes("(" + driver + ")"));
         howto.textContent = !out
-          ? "Needs a virtual cable to carry the clean voice to other apps. VB-Audio Virtual Cable is free."
+          ? (N.isLinux ? "Pick a PipeWire virtual sink to route clean audio to other apps, or test locally with “Listen to the result”." : "Needs a virtual cable to carry the clean voice to other apps. VB-Audio Virtual Cable is free.")
           : `${D.running ? "Running." : "Off."} In Discord, OBS or a game, choose “${partner ? partner.label : "the cable's output"}” as the microphone.`;
       }
 
       function paintDTS(a) {
+        if (N.isLinux) return;
         const d = a.dts;
         const row = (name, ok, detail) => h("div.check", h("span.dot." + (ok ? "ok" : "fail")), h("div", h("div", name), detail && h("div.d", detail)), h("span.s", ok ? "OK" : "Missing"));
         const verdict = d.active
@@ -208,9 +209,9 @@
         const builtIn = caps.some((e) => /Realtek|Microphone Array|Intel/i.test(e.name));
         const col = (title, list) => h("div", h("div.vgrp", { style: "border:0" }, title), ...list.map((e) => h("div.check", h("span.dot." + e.status), h("div", e.name), h("span.s", e.status === "ok" ? "Working" : "Off"))));
         devBody.replaceChildren(
-          !builtIn && h("div.note", { style: "margin-bottom:10px" }, h("b", "No built-in microphone. "), "The laptop's mic array is a digital mic on Intel Smart Sound's DSP, and that DSP's driver fails to start (code 10), so Windows never creates the mic. That is a driver fault, not proof of a dead mic. “Fix the mic and DTS:X Ultra” installs Acer's matching drivers; if the mic is still missing after the restart, the mic or its ribbon cable is the next suspect."),
+          !N.isLinux && !builtIn && h("div.note", { style: "margin-bottom:10px" }, h("b", "No built-in microphone. "), "The laptop's mic array is a digital mic on Intel Smart Sound's DSP, and that DSP's driver fails to start (code 10), so Windows never creates the mic. That is a driver fault, not proof of a dead mic. “Fix the mic and DTS:X Ultra” installs Acer's matching drivers; if the mic is still missing after the restart, the mic or its ribbon cable is the next suspect."),
           h("div.split", col("Playback", rend), col("Recording", caps)),
-          h("p.dim.small", { style: "margin-top:8px" }, a.broadcast ? "NVIDIA Broadcast is installed: it removes noise on the RTX GPU's Tensor cores." : "For noise removal on the GPU, NVIDIA Broadcast runs on the RTX 4050's Tensor cores. The clean mic above runs on the CPU at about 1% of one core."));
+          h("p.dim.small", { style: "margin-top:8px" }, N.isLinux ? "The clean mic above runs locally on the CPU via RNNoise at about 1% of one core." : a.broadcast ? "NVIDIA Broadcast is installed: it removes noise on the RTX GPU's Tensor cores." : "For noise removal on the GPU, NVIDIA Broadcast runs on the RTX 4050's Tensor cores. The clean mic above runs on the CPU at about 1% of one core."));
       }
 
       function loop() {
