@@ -127,11 +127,20 @@ func (a *App) onSecondInstance(options.SecondInstanceData) {
 	}
 }
 
-// Quit really exits (closing only hides). shutdown then hands the fans back to the EC if a controller ran.
-func (a *App) Quit() {
+// Quit hands the fans back to EC Auto (even from fixed modes like Max or Custom) and exits.
+func (a *App) Quit() error {
+	if !a.dev {
+		a.mu.Lock()
+		err := a.svc.SetFanMode(core.FanAuto, 0, 0)
+		a.mu.Unlock()
+		if err != nil {
+			return err
+		}
+	}
 	if a.ctx != nil {
 		runtime.Quit(a.ctx)
 	}
+	return nil
 }
 
 func (a *App) poll() {

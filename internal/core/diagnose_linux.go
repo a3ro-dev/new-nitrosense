@@ -56,11 +56,15 @@ func linuxStorageChecks() []Check {
 			switch {
 			case len(h.CriticalWarn) > 0 || h.PercentUsed >= 90 || (h.SpareThresh > 0 && h.AvailSpare <= h.SpareThresh):
 				wearSt = fail
-			case h.PercentUsed >= 70:
+			case h.PercentUsed >= 70 || !h.CtrlPropsOK:
 				wearSt = warn
 			}
-			cs = append(cs, chk("storage", "SSD health", wearSt, "%d%% remaining (%d%% worn) · %d%% spare",
-				nvmeHealthPct(h), h.PercentUsed, h.AvailSpare))
+			warnNote := ""
+			if !h.CtrlPropsOK {
+				warnNote = " · critical warning state unavailable"
+			}
+			cs = append(cs, chk("storage", "SSD health", wearSt, "%d%% remaining (%d%% worn) · %d%% spare%s",
+				nvmeHealthPct(h), h.PercentUsed, h.AvailSpare, warnNote))
 
 			errSt := ok
 			if h.MediaErrors > 0 {

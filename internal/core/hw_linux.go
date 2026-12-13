@@ -547,7 +547,7 @@ func ReadPorts() ([]Port, error) {
 				st = "warn"
 			}
 		}
-		ports = append(ports, Port{Group: "storage", Name: nv.Model, Status: st, Detail: formatNVMePortDetail(nv)})
+		ports = append(ports, Port{ID: nv.Device, Group: "storage", Name: nv.Model, Status: st, Detail: formatNVMePortDetail(nv)})
 	}
 
 	return ports, nil

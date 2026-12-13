@@ -66,7 +66,8 @@ type Panel struct {
 
 // Port is one row on the Ports page: a controller, a connector or something plugged in.
 type Port struct {
-	Group  string `json:"group"` // usb, type-c, network, display, bluetooth, storage, problem
+	ID     string `json:"id,omitempty"` // stable device identifier when Detail carries live telemetry
+	Group  string `json:"group"`        // usb, type-c, network, display, bluetooth, storage, problem
 	Name   string `json:"name"`
 	Status string `json:"status"` // ok, warn, fail, idle
 	Detail string `json:"detail"`

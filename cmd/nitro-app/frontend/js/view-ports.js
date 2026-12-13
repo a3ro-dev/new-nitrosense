@@ -22,7 +22,7 @@
         h("div.rule"), h("div.hd", h("h2", "Changes"), h("span.sub", "while this page is open")), log);
       root.append(N.page("Ports"), h("div.grid", main, side));
 
-      const key = (p) => p.group + "|" + p.name + "|" + p.detail;
+      const key = (p) => p.group + "|" + (p.id || p.name + "|" + p.detail);
       function changes(list) {
         if (!prev) return;
         const was = new Set(prev.map(key)), now = new Set(list.map(key));

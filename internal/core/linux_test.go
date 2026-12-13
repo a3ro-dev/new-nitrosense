@@ -47,10 +47,15 @@ func TestParseUDisksNVMeSMART(t *testing.T) {
 	h.LinkSpeed = "8.0 GT/s PCIe"
 	h.LinkWidth = "4"
 
-	if !applyUDisksNVMeSMART(&h, parseDBusVariantMap(propsRaw), parseDBusVariantMap(attrsRaw)) {
+	entry := udisksNVMeEntry{
+		Props:       parseDBusVariantMap(propsRaw),
+		CtrlPropsOK: true,
+		Attrs:       parseDBusVariantMap(attrsRaw),
+	}
+	if !applyUDisksNVMeSMART(&h, entry) {
 		t.Fatal("applyUDisksNVMeSMART returned false")
 	}
-	if nvmeHealthPct(h) != 95 || h.PercentUsed != 5 || h.AvailSpare != 100 {
+	if nvmeHealthPct(h) != 95 || h.PercentUsed != 5 || h.AvailSpare != 100 || !h.CtrlPropsOK {
 		t.Fatalf("unexpected wear/spare: %+v", h)
 	}
 	if h.TempC != 30 || h.PowerOnHours != 5429 || h.BytesWritten != 39992155136000 {
@@ -61,15 +66,32 @@ func TestParseUDisksNVMeSMART(t *testing.T) {
 	if detail != want {
 		t.Fatalf("detail = %q, want %q", detail, want)
 	}
+
+	var partial nvmeDriveHealth
+	if applyUDisksNVMeSMART(&partial, udisksNVMeEntry{Attrs: parseDBusVariantMap(attrsRaw)}) {
+		t.Fatal("expected incomplete result when CtrlPropsOK is false")
+	}
+	if !partial.HasSMART || partial.CtrlPropsOK || partial.PercentUsed != 5 {
+		t.Fatalf("unexpected partial metrics: %+v", partial)
+	}
 }
 
 func TestParseNVMeCLISmartJSON(t *testing.T) {
-	raw := `{"critical_warning":0,"temperature":304,"avail_spare":99,"spare_thresh":10,"percent_used":8,"data_units_read":1000000,"data_units_written":2000000,"power_cycles":50,"power_on_hours":400,"unsafe_shutdowns":3,"media_errors":1}`
+	rawScalar := `{"critical_warning":0,"temperature":304,"avail_spare":99,"spare_thresh":10,"percent_used":8,"data_units_read":1000000,"data_units_written":2000000,"power_cycles":50,"power_on_hours":400,"unsafe_shutdowns":3,"media_errors":1}`
 	var h nvmeDriveHealth
-	if !parseNVMeCLISmartJSON(raw, &h) {
-		t.Fatal("parseNVMeCLISmartJSON returned false")
+	if !parseNVMeCLISmartJSON(rawScalar, &h) {
+		t.Fatal("parseNVMeCLISmartJSON scalar failed")
 	}
-	if nvmeHealthPct(h) != 92 || h.TempC != 31 || h.BytesWritten != 1024000000000 || h.MediaErrors != 1 {
+	if nvmeHealthPct(h) != 92 || h.TempC != 31 || h.BytesWritten != 1024000000000 || h.MediaErrors != 1 || len(h.CriticalWarn) != 0 {
 		t.Fatalf("unexpected CLI parsed metrics: %+v", h)
+	}
+
+	rawObj := `{"critical_warning":{"value":2,"available_spare":0,"temp_threshold":1},"temperature":305,"avail_spare":98,"spare_thresh":10,"percent_used":12,"data_units_read":10,"data_units_written":20,"power_cycles":5,"power_on_hours":10,"unsafe_shutdowns":0,"media_errors":0}`
+	var h2 nvmeDriveHealth
+	if !parseNVMeCLISmartJSON(rawObj, &h2) {
+		t.Fatal("parseNVMeCLISmartJSON object failed")
+	}
+	if len(h2.CriticalWarn) != 1 || h2.CriticalWarn[0] != "0x2" || h2.TempC != 32 || !h2.CtrlPropsOK {
+		t.Fatalf("unexpected v2.11 object parsed metrics: %+v", h2)
 	}
 }

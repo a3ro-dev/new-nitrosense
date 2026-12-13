@@ -5,6 +5,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"runtime"
 	"time"
 
 	"fyne.io/systray"
@@ -30,15 +31,20 @@ func main() {
 	systray.Run(onReady, onExit)
 }
 
-// onExit stops any running curve and hands control back to the EC.
+// onExit restores EC Auto (including from fixed Max/Custom modes) and closes the service.
 func onExit() {
 	if svc != nil {
+		_ = svc.SetFanMode(core.FanAuto, 0, 0)
 		_ = svc.Close()
 	}
 }
 
 func onReady() {
-	systray.SetIcon(icon())
+	if runtime.GOOS == "linux" {
+		systray.SetIcon(iconPNG)
+	} else {
+		systray.SetIcon(icon())
+	}
 	systray.SetTooltip("NitroSense tray")
 	modes := []*mode{
 		{label: "Auto", fan: core.FanAuto},

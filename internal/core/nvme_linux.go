@@ -22,6 +22,7 @@ type nvmeDriveHealth struct {
 	LinkWidth    string
 	TempC        int
 	HasSMART     bool
+	CtrlPropsOK  bool
 	PercentUsed  int
 	AvailSpare   int
 	SpareThresh  int
@@ -95,68 +96,90 @@ func kelvinToC(k uint64) int {
 }
 
 type udisksNVMeEntry struct {
-	Model  string
-	Serial string
-	Props  map[string]dbusVariant
-	Attrs  map[string]dbusVariant
+	Model       string
+	Serial      string
+	Props       map[string]dbusVariant
+	CtrlPropsOK bool
+	Attrs       map[string]dbusVariant
 }
 
-func applyUDisksNVMeSMART(h *nvmeDriveHealth, props, attrs map[string]dbusVariant) bool {
-	if len(attrs) == 0 {
+func applyUDisksNVMeSMART(h *nvmeDriveHealth, e udisksNVMeEntry) bool {
+	if len(e.Attrs) == 0 {
 		return false
 	}
-	if v, ok := variantUint(attrs, "percent_used"); ok {
+	if v, ok := variantUint(e.Attrs, "percent_used"); ok {
 		h.PercentUsed = int(v)
 	}
-	if v, ok := variantUint(attrs, "avail_spare"); ok {
+	if v, ok := variantUint(e.Attrs, "avail_spare"); ok {
 		h.AvailSpare = int(v)
 	}
-	if v, ok := variantUint(attrs, "spare_thresh"); ok {
+	if v, ok := variantUint(e.Attrs, "spare_thresh"); ok {
 		h.SpareThresh = int(v)
 	}
-	if v, ok := variantUint(attrs, "total_data_written"); ok {
+	if v, ok := variantUint(e.Attrs, "total_data_written"); ok {
 		h.BytesWritten = v
 	}
-	if v, ok := variantUint(attrs, "total_data_read"); ok {
+	if v, ok := variantUint(e.Attrs, "total_data_read"); ok {
 		h.BytesRead = v
 	}
-	if v, ok := variantUint(attrs, "power_cycles"); ok {
+	if v, ok := variantUint(e.Attrs, "power_cycles"); ok {
 		h.PowerCycles = v
 	}
-	if v, ok := variantUint(attrs, "unsafe_shutdowns"); ok {
+	if v, ok := variantUint(e.Attrs, "unsafe_shutdowns"); ok {
 		h.UnsafeOffs = v
 	}
-	if v, ok := variantUint(attrs, "media_errors"); ok {
+	if v, ok := variantUint(e.Attrs, "media_errors"); ok {
 		h.MediaErrors = v
 	}
-	if len(props) > 0 {
-		if v, ok := variantUint(props, "SmartPowerOnHours"); ok {
+	if e.CtrlPropsOK && len(e.Props) > 0 {
+		if v, ok := variantUint(e.Props, "SmartPowerOnHours"); ok {
 			h.PowerOnHours = v
 		}
-		if v, ok := variantUint(props, "SmartTemperature"); ok && v > 0 {
+		if v, ok := variantUint(e.Props, "SmartTemperature"); ok && v > 0 {
 			h.TempC = kelvinToC(v)
 		}
-		if warns := variantStringSlice(props, "SmartCriticalWarning"); len(warns) > 0 {
+		if warns := variantStringSlice(e.Props, "SmartCriticalWarning"); len(warns) > 0 {
 			h.CriticalWarn = warns
 		}
+		h.CtrlPropsOK = true
 	}
 	h.HasSMART = true
-	return true
+	return h.CtrlPropsOK
+}
+
+// nvmeCriticalWarning decodes both scalar integers (older nvme-cli) and
+// object payloads {"value": N, ...} emitted by nvme-cli v2.11+.
+type nvmeCriticalWarning int
+
+func (c *nvmeCriticalWarning) UnmarshalJSON(data []byte) error {
+	var n int
+	if err := json.Unmarshal(data, &n); err == nil {
+		*c = nvmeCriticalWarning(n)
+		return nil
+	}
+	var obj struct {
+		Value int `json:"value"`
+	}
+	if err := json.Unmarshal(data, &obj); err != nil {
+		return err
+	}
+	*c = nvmeCriticalWarning(obj.Value)
+	return nil
 }
 
 func parseNVMeCLISmartJSON(raw string, h *nvmeDriveHealth) bool {
 	var d struct {
-		CriticalWarning  int    `json:"critical_warning"`
-		Temperature      int    `json:"temperature"`
-		AvailSpare       int    `json:"avail_spare"`
-		SpareThresh      int    `json:"spare_thresh"`
-		PercentUsed      int    `json:"percent_used"`
-		DataUnitsRead    uint64 `json:"data_units_read"`
-		DataUnitsWritten uint64 `json:"data_units_written"`
-		PowerCycles      uint64 `json:"power_cycles"`
-		PowerOnHours     uint64 `json:"power_on_hours"`
-		UnsafeShutdowns  uint64 `json:"unsafe_shutdowns"`
-		MediaErrors      uint64 `json:"media_errors"`
+		CriticalWarning  nvmeCriticalWarning `json:"critical_warning"`
+		Temperature      int                 `json:"temperature"`
+		AvailSpare       int                 `json:"avail_spare"`
+		SpareThresh      int                 `json:"spare_thresh"`
+		PercentUsed      int                 `json:"percent_used"`
+		DataUnitsRead    uint64              `json:"data_units_read"`
+		DataUnitsWritten uint64              `json:"data_units_written"`
+		PowerCycles      uint64              `json:"power_cycles"`
+		PowerOnHours     uint64              `json:"power_on_hours"`
+		UnsafeShutdowns  uint64              `json:"unsafe_shutdowns"`
+		MediaErrors      uint64              `json:"media_errors"`
 	}
 	if err := json.Unmarshal([]byte(raw), &d); err != nil {
 		return false
@@ -174,8 +197,11 @@ func parseNVMeCLISmartJSON(raw string, h *nvmeDriveHealth) bool {
 		h.TempC = kelvinToC(uint64(d.Temperature))
 	}
 	if d.CriticalWarning != 0 {
-		h.CriticalWarn = []string{fmt.Sprintf("0x%x", d.CriticalWarning)}
+		h.CriticalWarn = []string{fmt.Sprintf("0x%x", int(d.CriticalWarning))}
+	} else {
+		h.CriticalWarn = nil
 	}
+	h.CtrlPropsOK = true
 	h.HasSMART = true
 	return true
 }
@@ -205,14 +231,19 @@ func readUDisksNVMeEntries() []udisksNVMeEntry {
 		}
 		driveOut, _ := run(2*time.Second, "busctl", "--no-pager", "--json=short", "call",
 			"org.freedesktop.UDisks2", p, "org.freedesktop.DBus.Properties", "GetAll", "s", "org.freedesktop.UDisks2.Drive")
-		ctrlOut, _ := run(2*time.Second, "busctl", "--no-pager", "--json=short", "call",
+		ctrlOut, ctrlErr := run(2*time.Second, "busctl", "--no-pager", "--json=short", "call",
 			"org.freedesktop.UDisks2", p, "org.freedesktop.DBus.Properties", "GetAll", "s", "org.freedesktop.UDisks2.NVMe.Controller")
 		drv := parseDBusVariantMap(driveOut)
+		var props map[string]dbusVariant
+		if ctrlErr == nil {
+			props = parseDBusVariantMap(ctrlOut)
+		}
 		entries = append(entries, udisksNVMeEntry{
-			Model:  variantString(drv, "Model"),
-			Serial: variantString(drv, "Serial"),
-			Props:  parseDBusVariantMap(ctrlOut),
-			Attrs:  attrs,
+			Model:       variantString(drv, "Model"),
+			Serial:      variantString(drv, "Serial"),
+			Props:       props,
+			CtrlPropsOK: ctrlErr == nil && len(props) > 0,
+			Attrs:       attrs,
 		})
 	}
 	return entries
@@ -252,12 +283,12 @@ func readNVMeHealth() []nvmeDriveHealth {
 		matched := false
 		for _, u := range udisks {
 			if h.Serial != "" && strings.EqualFold(u.Serial, h.Serial) {
-				matched = applyUDisksNVMeSMART(&h, u.Props, u.Attrs)
+				matched = applyUDisksNVMeSMART(&h, u)
 				break
 			}
 		}
 		if !matched && len(devs) == 1 && len(udisks) == 1 {
-			matched = applyUDisksNVMeSMART(&h, udisks[0].Props, udisks[0].Attrs)
+			matched = applyUDisksNVMeSMART(&h, udisks[0])
 		}
 		if !matched && hasNVMeCLI == nil {
 			if raw, err := run(2*time.Second, "nvme", "smart-log", "-o", "json", "/dev/"+name); err == nil {

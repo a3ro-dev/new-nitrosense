@@ -40,24 +40,25 @@
   };
 
   /* What each performance mode really sets (internal/core/profile.go). */
-  N.MODE_INFO = N.isLinux
-    ? {
-        whisper: "Acer quiet mode, power-saver CPU EPP, dGPU clocks capped at 1.2 GHz (needs sudo). Quietest.",
-        eco: "Acer eco mode with power-saver CPU EPP.",
-        quiet: "Acer quiet mode: lower CPU and GPU limits with power-saver EPP.",
-        balanced: "Acer balanced mode with balanced CPU EPP.",
-        performance: "Acer performance mode: unlocks 75 W GPU Dynamic Boost and performance CPU EPP.",
-        turbo: "Acer turbo mode with performance CPU EPP.",
-      }
-    : {
-        whisper: "Acer quiet, Windows best efficiency, dGPU clocks held to 1.2 GHz (that part needs admin). Quietest.",
-        eco: "Acer's battery mode and Windows best efficiency.",
-        quiet: "Acer quiet: lower CPU and GPU limits. Windows best efficiency.",
-        balanced: "Acer balanced and Windows balanced.",
-        performance: "Acer performance: the dGPU may draw 75 W. Windows best performance.",
-        turbo: "Acer turbo and Windows best performance.",
-        ultimate: "Acer performance on Windows' Ultimate Performance plan: the CPU never clocks down at idle.",
-      };
+  const MODE_INFO_LINUX = {
+    whisper: "Acer quiet mode, power-saver CPU EPP, dGPU clocks capped at 1.2 GHz (needs sudo). Quietest.",
+    eco: "Acer eco mode with power-saver CPU EPP.",
+    quiet: "Acer quiet mode: lower CPU and GPU limits with power-saver EPP.",
+    balanced: "Acer balanced mode with balanced CPU EPP.",
+    performance: "Acer performance mode: unlocks 75 W GPU Dynamic Boost and performance CPU EPP.",
+    turbo: "Acer turbo mode with performance CPU EPP.",
+  };
+  const MODE_INFO_WIN = {
+    whisper: "Acer quiet, Windows best efficiency, dGPU clocks held to 1.2 GHz (that part needs admin). Quietest.",
+    eco: "Acer's battery mode and Windows best efficiency.",
+    quiet: "Acer quiet: lower CPU and GPU limits. Windows best efficiency.",
+    balanced: "Acer balanced and Windows balanced.",
+    performance: "Acer performance: the dGPU may draw 75 W. Windows best performance.",
+    turbo: "Acer turbo and Windows best performance.",
+    ultimate: "Acer performance on Windows' Ultimate Performance plan: the CPU never clocks down at idle.",
+  };
+  N.modeInfo = () => (N.isLinux ? MODE_INFO_LINUX : MODE_INFO_WIN);
+  Object.defineProperty(N, "MODE_INFO", { get: N.modeInfo, configurable: true });
 
   /* The mode picker, with the mode's loop (rendered with raea, assets/raea/modes.tsx) behind its name. */
   N.opModeSeg = function () {
@@ -79,7 +80,7 @@
     const box = h("div.modeseg", h("span.sk", { style: "width:260px;height:30px;border-radius:10px" }));
     const wrap = h("div.modepick", stage, desc, box);
     let seg = null, cur = null;
-    const paintDesc = () => (desc.textContent = N.MODE_INFO[cur] || "");
+    const paintDesc = () => (desc.textContent = N.modeInfo()[cur] || "");
     N.api.operatingModes().then(
       (list) => {
         if (!list || !list.length) return box.replaceChildren(h("span.dim", "This model has no performance modes."));
